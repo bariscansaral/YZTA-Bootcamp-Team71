@@ -1,4 +1,6 @@
-### Bu model artık kullanılmıyor, bkz. model_report_v3_focal.md
+
+
+# Bu model artık kullanılmıyor, bkz. model_report_v3_focal.md
 
 # Sprint 2 Model Raporu (v2)
 
