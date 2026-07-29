@@ -1,267 +1,136 @@
-from __future__ import annotations
+"""NeuroScan AI metin ve PDF rapor üretimi."""
 
 from datetime import datetime
-from typing import Any, Mapping
+from io import BytesIO
+from pathlib import Path
+import textwrap
 
-from text_mapping import MEDICAL_DISCLAIMER, translate_model_results
+from PIL import Image, ImageDraw, ImageFont
+
+from nlp_service import SUPPORTED_LANGUAGES, build_patient_summary
 
 
 class ReportGenerator:
-    def __init__(self) -> None:
-        self.messages = {
-            "anemia": {
-                "Not Anemia": "Anemi sınıfı yönünden pozitif model çıktısı bulunmadı.",
-                "Anemia": "Model, anemi sınıfı yönünde pozitif çıktı üretmiştir.",
-            },
-            "autoimmune": {
-                "Systemic lupus erythematosus (SLE)": (
-                    "Model çıktısı SLE sınıfıyla en yüksek benzerliği göstermiştir."
-                ),
-                "Graves' disease": (
-                    "Model çıktısı Graves hastalığı sınıfıyla en yüksek benzerliği göstermiştir."
-                ),
-                "Rheumatoid arthritis": (
-                    "Model çıktısı romatoid artrit sınıfıyla en yüksek benzerliği göstermiştir."
-                ),
-                "Sjögren syndrome": (
-                    "Model çıktısı Sjögren sendromu sınıfıyla en yüksek benzerliği göstermiştir."
-                ),
-                "Autoimmune orchitis": (
-                    "Model çıktısı otoimmün orşit sınıfıyla en yüksek benzerliği göstermiştir."
-                ),
-                "Other": (
-                    "Model çıktısı diğer otoimmün durumlar sınıfına atanmıştır."
-                ),
-                "None": (
-                    "Otoimmün sınıflandırma sonucu bildirilmemiştir."
-                ),
-            },
-        }
-
-    @staticmethod
-    def _percent(value: Any) -> float:
-        try:
-            number = float(value)
-        except (TypeError, ValueError):
-            return 0.0
-
-        if number <= 1:
-            number *= 100
-
-        return max(0.0, min(number, 100.0))
-
-    def generate_report(
-        self,
-        results: Mapping[str, Any],
-        reliability_scores: Mapping[str, float],
-    ) -> str:
-        """Doktor/teknik raporu oluşturur."""
-
-        report = [
-            "",
-            "=" * 54,
-            "NEUROSCAN AI - TEKNİK KARAR DESTEK RAPORU",
-            "=" * 54,
-            f"Rapor tarihi: {datetime.now().strftime('%d.%m.%Y %H:%M')}",
-        ]
-
-        anemia_res = results.get("anemia", "Bilinmiyor")
-        anemia_score = self._percent(
-            reliability_scores.get("anemia", 0)
-        )
-
-        report.extend(
-            [
-                "",
-                "[ANEMİ MODELİ]",
-                f"Teknik sonuç: {anemia_res}",
-                self.messages["anemia"].get(
-                    anemia_res,
-                    "Tanımlanmayan bir model çıktısı alınmıştır.",
-                ),
-                f"Veri yeterliliği: %{anemia_score:.1f}",
-            ]
-        )
-
-        autoimmune_res = results.get(
-            "autoimmune",
-            "Bilinmiyor",
-        )
-
-        autoimmune_score = self._percent(
-            reliability_scores.get("autoimmune", 0)
-        )
-
-        report.extend(
-            [
-                "",
-                "[OTOİMMÜN MODELİ]",
-                f"Teknik sonuç: {autoimmune_res}",
-                self.messages["autoimmune"].get(
-                    autoimmune_res,
-                    "Tanımlanmayan bir model çıktısı alınmıştır.",
-                ),
-                f"Veri yeterliliği: %{autoimmune_score:.1f}",
-            ]
-        )
-
-        neuro_res = results.get(
-            "neuro",
-            "Tümör taraması yapılamadı",
-        )
-
-        report.extend(
-            [
-                "",
-                "[BEYİN MR MODELİ]",
-                f"Teknik sonuç: {neuro_res}",
-            ]
-        )
-
-        if anemia_score < 70 or autoimmune_score < 70:
-            report.extend(
-                [
-                    "",
-                    "[DÜŞÜK VERİ YETERLİLİĞİ UYARISI]",
-                    (
-                        "Eksik parametreler model sonucunun "
-                        "güvenilirliğini azaltabilir."
-                    ),
-                    (
-                        "Eksik kan değerleri tamamlanarak "
-                        "analiz tekrarlanmalıdır."
-                    ),
-                ]
-            )
-
-        report.extend(
-            [
-                "",
-                "[MEDİKAL UYARI]",
-                (
-                    "Bu çıktı klinik tanı değildir; "
-                    "eğitim ve karar destek amacı taşır."
-                ),
-                (
-                    "Nihai değerlendirme uzman hekim "
-                    "tarafından yapılmalıdır."
-                ),
-                "=" * 54,
-                "",
-            ]
-        )
-
-        return "\n".join(report)
-
-    def generate_patient_report_data(
-        self,
-        results: Mapping[str, Any],
-        reliability_scores: Mapping[str, float] | None = None,
-        patient_name: str | None = None,
-    ) -> dict[str, Any]:
-
-        translated = translate_model_results(
-            results,
-            reliability_scores,
-        )
-
-        return {
-            "title": "NeuroScan AI - Hasta Bilgilendirme Notu",
-            "report_date": datetime.now().strftime(
-                "%d.%m.%Y %H:%M"
-            ),
-            "patient_name": patient_name or "Belirtilmedi",
-            "sections": [
-                {
-                    "title": (
-                        "Kan Değerleri - "
-                        "Anemi Değerlendirmesi"
-                    ),
-                    **translated["anemia"],
-                },
-                {
-                    "title": (
-                        "Kan Değerleri - "
-                        "Otoimmün Değerlendirmesi"
-                    ),
-                    **translated["autoimmune"],
-                },
-                {
-                    "title": (
-                        "Beyin MR Görüntüsü "
-                        "Değerlendirmesi"
-                    ),
-                    **translated["neuro"],
-                },
-            ],
-            "next_steps": [
-                (
-                    "Sonuçları tek başına tanı olarak "
-                    "değerlendirmeyiniz."
-                ),
-                (
-                    "Kan tahlili ve MR sonuçlarınızı "
-                    "uzman hekiminizle paylaşınız."
-                ),
-                (
-                    "Eksik kan parametreleri varsa "
-                    "analizi tamamlanmış verilerle "
-                    "tekrarlayınız."
-                ),
-            ],
-            "disclaimer": MEDICAL_DISCLAIMER,
-        }
+    """Arayüz ve PDF için tek kaynaktan hasta dostu rapor üretir."""
 
     def generate_patient_report(
         self,
-        results: Mapping[str, Any],
-        reliability_scores: Mapping[str, float] | None = None,
-        patient_name: str | None = None,
-    ) -> str:
-
-        data = self.generate_patient_report_data(
-            results,
-            reliability_scores,
-            patient_name,
-        )
-
+        assessments,
+        patient_name="Belirtilmedi",
+        language="tr",
+    ):
+        summaries = build_patient_summary(assessments, language)
+        labels = self._labels(language)
         lines = [
-            "=" * 54,
-            data["title"].upper(),
-            "=" * 54,
-            f"Rapor tarihi: {data['report_date']}",
-            f"Hasta: {data['patient_name']}",
+            labels["title"],
+            f"{labels['date']}: {datetime.now().strftime('%d.%m.%Y %H:%M')}",
+            f"{labels['patient']}: {patient_name or labels['unspecified']}",
+            "",
         ]
-
-        for section in data["sections"]:
-            lines.extend(
-                [
-                    "",
-                    f"[{section['title'].upper()}]",
-                    section["patient_text"],
-                    section["reliability_text"],
-                ]
-            )
-
-        lines.extend(
-            [
+        if not summaries:
+            lines.append(labels["empty"])
+        for item in summaries:
+            lines.extend([
+                item["title"],
+                item["summary"],
+                f"{labels['confidence']}: {self._confidence(item['confidence'], language)}",
+                f"{labels['next_step']}: {item['next_step']}",
                 "",
-                "[SONRAKİ ADIMLAR]",
-            ]
-        )
-
-        lines.extend(
-            f"- {item}"
-            for item in data["next_steps"]
-        )
-
-        lines.extend(
-            [
-                "",
-                "[ÖNEMLİ UYARI]",
-                data["disclaimer"],
-                "=" * 54,
-            ]
-        )
-
+            ])
+        lines.extend([labels["warning"], summaries[0]["disclaimer"] if summaries else labels["disclaimer"]])
         return "\n".join(lines)
+
+    def generate_pdf(
+        self,
+        assessments,
+        patient_name="Belirtilmedi",
+        language="tr",
+    ) -> bytes:
+        """Hasta raporunu Türkçe karakter destekli, çok sayfalı PDF olarak döndürür."""
+        text = self.generate_patient_report(assessments, patient_name, language)
+        font = self._load_font(28)
+        title_font = self._load_font(38, bold=True)
+        width, height, margin = 1240, 1754, 100
+        line_height = 42
+        pages = []
+        lines = []
+        for paragraph in text.splitlines():
+            lines.extend(textwrap.wrap(paragraph, width=62, break_long_words=False) or [""])
+
+        while lines:
+            page = Image.new("RGB", (width, height), "white")
+            draw = ImageDraw.Draw(page)
+            draw.rectangle((0, 0, width, 24), fill="#2563eb")
+            y = margin
+            first = len(pages) == 0
+            while lines and y < height - margin:
+                line = lines.pop(0)
+                active_font = title_font if first and y == margin else font
+                color = "#172033" if y != margin else "#173b7a"
+                draw.text((margin, y), line, font=active_font, fill=color)
+                y += 58 if active_font is title_font else line_height
+            draw.text(
+                (margin, height - 60),
+                f"NeuroScan AI · {len(pages) + 1}",
+                font=self._load_font(20),
+                fill="#64748b",
+            )
+            pages.append(page)
+
+        output = BytesIO()
+        pages[0].save(output, "PDF", save_all=True, append_images=pages[1:], resolution=150)
+        return output.getvalue()
+
+    # Geriye dönük uyumluluk: main.py'nin mevcut çağrısı çalışmaya devam eder.
+    def generate_report(self, results, reliability_scores):
+        assessments = {}
+        anemia_code = {"Not Anemia": "0", "Anemia": "1"}.get(results.get("anemia"))
+        autoimmune_code = {
+            "Autoimmune orchitis": "0", "Graves' disease": "1", "Other": "2",
+            "Rheumatoid arthritis": "3", "Sjögren syndrome": "4",
+            "Systemic lupus erythematosus (SLE)": "5",
+        }.get(results.get("autoimmune"))
+        if anemia_code is not None:
+            assessments["anemia"] = {"code": anemia_code, "confidence": reliability_scores.get("anemia")}
+        if autoimmune_code is not None:
+            assessments["autoimmune"] = {"code": autoimmune_code, "confidence": reliability_scores.get("autoimmune")}
+        return self.generate_patient_report(assessments)
+
+    @staticmethod
+    def _confidence(value, language):
+        if value is None:
+            return "Belirtilmedi" if language == "tr" else "Not available"
+        note = "model güveni" if language == "tr" else "model confidence"
+        return f"%{float(value) * 100:.1f} ({note}; tanı olasılığı değildir)" if language == "tr" else f"{float(value) * 100:.1f}% ({note}; not a diagnostic probability)"
+
+    @staticmethod
+    def _labels(language):
+        if language not in SUPPORTED_LANGUAGES:
+            raise ValueError(f"Desteklenmeyen dil: {language}")
+        if language == "en":
+            return {
+                "title": "NEUROSCAN AI — PATIENT INFORMATION REPORT",
+                "date": "Created", "patient": "Patient", "unspecified": "Not specified",
+                "confidence": "Model confidence", "next_step": "Recommended next step",
+                "warning": "IMPORTANT MEDICAL NOTICE", "empty": "No assessment has been completed yet.",
+                "disclaimer": "This report is not a medical diagnosis. Consult a qualified physician.",
+            }
+        return {
+            "title": "NEUROSCAN AI — HASTA BİLGİLENDİRME RAPORU",
+            "date": "Oluşturulma", "patient": "Hasta", "unspecified": "Belirtilmedi",
+            "confidence": "Model güveni", "next_step": "Önerilen sonraki adım",
+            "warning": "ÖNEMLİ TIBBİ UYARI", "empty": "Henüz bir değerlendirme tamamlanmadı.",
+            "disclaimer": "Bu rapor tıbbi tanı değildir. Bir uzman hekime danışın.",
+        }
+
+    @staticmethod
+    def _load_font(size, bold=False):
+        candidates = [
+            "/System/Library/Fonts/Supplemental/Arial Bold.ttf" if bold else "/System/Library/Fonts/Supplemental/Arial.ttf",
+            "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf" if bold else "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+            "/Library/Fonts/Arial Unicode.ttf",
+        ]
+        for candidate in candidates:
+            if Path(candidate).exists():
+                return ImageFont.truetype(candidate, size)
+        return ImageFont.load_default()
