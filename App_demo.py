@@ -24,6 +24,9 @@ if PROJECT_ROOT not in sys.path:
 
 from src.gradcam import make_gradcam_heatmap, overlay_heatmap  # noqa: E402
 from src.labels import load_labels  # noqa: E402
+from chatbot import TfidfMedicalChatbot  # noqa: E402
+from nlp_service import SUPPORTED_LANGUAGES, build_patient_summary  # noqa: E402
+from reports import ReportGenerator  # noqa: E402
 
 # ─────────────────────────────────────────────────────────────
 # Sayfa Yapılandırması
@@ -50,6 +53,25 @@ st.markdown("""
 
     .stApp {
         background: linear-gradient(135deg, #0a0e1a 0%, #111827 50%, #0f172a 100%);
+    }
+
+    /* ── Streamlit Üst Araç Çubuğu ── */
+    header[data-testid="stHeader"],
+    [data-testid="stHeader"] {
+        background: rgba(10, 14, 26, 0.96) !important;
+        border-bottom: 1px solid rgba(148, 163, 184, 0.10);
+        box-shadow: none !important;
+    }
+    [data-testid="stDecoration"] {
+        display: none;
+    }
+    [data-testid="stToolbar"] button,
+    [data-testid="stToolbar"] a,
+    [data-testid="stHeaderActionElements"] button {
+        color: #cbd5e1 !important;
+    }
+    [data-testid="stAppViewContainer"] > .main .block-container {
+        padding-top: 1.25rem;
     }
 
     /* ── Ana Başlık ── */
@@ -190,6 +212,52 @@ st.markdown("""
     section[data-testid="stSidebar"] {
         background: rgba(15, 23, 42, 0.95);
         border-right: 1px solid rgba(148, 163, 184, 0.1);
+    }
+    section[data-testid="stSidebar"] h1,
+    section[data-testid="stSidebar"] h2,
+    section[data-testid="stSidebar"] h3,
+    section[data-testid="stSidebar"] h4,
+    section[data-testid="stSidebar"] label {
+        color: #e2e8f0 !important;
+    }
+    .category-title {
+        display: flex;
+        align-items: center;
+        gap: 0.55rem;
+        color: #f8fafc;
+        font-size: 1.12rem;
+        font-weight: 750;
+        margin: 0 0 1.15rem;
+    }
+    .category-list {
+        display: flex;
+        flex-direction: column;
+        gap: 1.05rem;
+    }
+    .category-item {
+        display: flex;
+        align-items: flex-start;
+        gap: 0.55rem;
+        color: #f1f5f9;
+        font-size: 1rem;
+        font-weight: 650;
+        line-height: 1.65;
+    }
+    .category-icon {
+        flex: 0 0 auto;
+        font-size: 1.1rem;
+        line-height: 1.55;
+    }
+    .category-code {
+        color: #34d399;
+        font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+        font-size: 0.9rem;
+        font-weight: 650;
+        white-space: normal;
+    }
+    .category-paren {
+        color: #cbd5e1;
+        font-weight: 500;
     }
 
     /* ── Genel Metin Rengi ── */
@@ -388,6 +456,12 @@ def load_blood_models():
     return anemia_model, autoimmune_model
 
 
+@st.cache_resource(show_spinner=False)
+def load_chatbot():
+    """TF-IDF matrisi bir kez oluşturup oturumlar arasında yeniden kullanır."""
+    return TfidfMedicalChatbot()
+
+
 def preprocess_image(image: Image.Image) -> np.ndarray:
     """MR görüntüsünü model giriş formatına dönüştür."""
     # 224x224 boyutuna yeniden boyutlandır
@@ -521,6 +595,9 @@ with st.spinner("🧠 Model yükleniyor... (ilk seferde biraz zaman alabilir)"):
 with st.spinner("🩸 Kan tahlili modelleri yükleniyor..."):
     anemia_model, autoimmune_model = load_blood_models()
 
+chatbot = load_chatbot()
+report_generator = ReportGenerator()
+
 MODEL_LOADED = model is not None
 ANEMIA_MODEL_LOADED = anemia_model is not None
 AUTOIMMUNE_MODEL_LOADED = autoimmune_model is not None
@@ -557,12 +634,23 @@ with st.sidebar:
 
     st.markdown('<div class="gradient-divider"></div>', unsafe_allow_html=True)
 
-    st.markdown("### 🏷️ Sınıflandırma Kategorileri")
+    category_items = []
     for cls_name in CLASS_NAMES:
         cls_info = TUMOR_CLASSES[cls_name]
-        st.markdown(
-            f'{cls_info["icon"]} **{cls_info["label_tr"]}** (`{cls_name}`)'
+        category_items.append(
+            '<div class="category-item">'
+            f'<span class="category-icon">{cls_info["icon"]}</span>'
+            f'<span>{cls_info["label_tr"]} '
+            '<span class="category-paren">(</span> '
+            f'<span class="category-code">{cls_name}</span> '
+            '<span class="category-paren">)</span></span>'
+            "</div>"
         )
+    st.markdown(
+        '<div class="category-title">🏷️ <span>Sınıflandırma Kategorileri</span></div>'
+        f'<div class="category-list">{"".join(category_items)}</div>',
+        unsafe_allow_html=True,
+    )
 
     st.markdown('<div class="gradient-divider"></div>', unsafe_allow_html=True)
 
@@ -647,8 +735,12 @@ st.markdown('<div class="gradient-divider"></div>', unsafe_allow_html=True)
 # ─────────────────────────────────────────────────────────────
 # Sekmeler
 # ─────────────────────────────────────────────────────────────
-tab_analiz, tab_aciklanabilirlik, tab_anemi, tab_otoimmun, tab_model, tab_hakkinda = st.tabs(
-    ["🔬 Analiz", "🧭 Açıklanabilirlik", "🩸 Anemi Testi", "🧬 Otoimmün Testi", "📊 Model Bilgisi", "ℹ️ Hakkında"]
+tab_analiz, tab_aciklanabilirlik, tab_anemi, tab_otoimmun, tab_hasta, tab_chatbot, tab_model, tab_hakkinda = st.tabs(
+    [
+        "🔬 Analiz", "🧭 Açıklanabilirlik", "🩸 Anemi Testi",
+        "🧬 Otoimmün Testi", "👤 Hasta Paneli", "💬 Asistan",
+        "📊 Model Bilgisi", "ℹ️ Hakkında",
+    ]
 )
 
 
@@ -738,6 +830,10 @@ with tab_analiz:
                     st.session_state["last_image"] = image
                     st.session_state["last_img_array"] = img_array
                     st.session_state["last_filename"] = uploaded_file.name
+                    st.session_state.setdefault("assessments", {})["tumor"] = {
+                        "code": result["prediction"],
+                        "confidence": result["confidence"],
+                    }
 
                     st.session_state["history"].insert(0, {
                         "Zaman": datetime.now().strftime("%H:%M:%S"),
@@ -981,6 +1077,11 @@ with tab_anemi:
                 </div>
                 """, unsafe_allow_html=True)
 
+            st.session_state.setdefault("assessments", {})["anemia"] = {
+                "code": anemia_pred,
+                "confidence": anemia_conf,
+            }
+
 
 # ─────────────────────────────────────────────────────────────
 # Tab 4: Otoimmün Testi
@@ -1100,9 +1201,118 @@ with tab_otoimmun:
             if auto_probs.max() < 0.5:
                 st.warning("⚠️ Model güveni düşük (%{:.0f}). Sonuç kesin bir tanı değildir.".format(auto_probs.max() * 100))
 
+            st.session_state.setdefault("assessments", {})["autoimmune"] = {
+                "code": auto_pred,
+                "confidence": float(auto_probs.max()),
+            }
+
 
 # ─────────────────────────────────────────────────────────────
-# Tab 5: Model Bilgisi
+# Tab 5: Hasta Paneli — NLP, çeviri ve PDF
+# ─────────────────────────────────────────────────────────────
+with tab_hasta:
+    st.markdown("### 👤 Hasta Dostu Sonuç Paneli")
+    st.caption(
+        "Teknik model çıktıları anlaşılır dile çevrilir. Aynı metin PDF raporunda "
+        "da kullanılır; böylece ekrandaki ve indirilen açıklamalar tutarlıdır."
+    )
+
+    col_patient, col_language = st.columns([2, 1])
+    with col_patient:
+        patient_name = st.text_input("Hasta adı (isteğe bağlı)", key="patient_report_name")
+    with col_language:
+        language_label = st.selectbox(
+            "Rapor dili",
+            list(SUPPORTED_LANGUAGES.values()),
+            key="patient_report_language",
+        )
+    language = next(code for code, label in SUPPORTED_LANGUAGES.items() if label == language_label)
+    assessments = st.session_state.get("assessments", {})
+
+    if not assessments:
+        st.info(
+            "Hasta panelini oluşturmak için önce MR, anemi veya otoimmün "
+            "sekmesinden en az bir analiz tamamlayın."
+        )
+    else:
+        summaries = build_patient_summary(assessments, language)
+        for item in summaries:
+            confidence_text = (
+                f"%{item['confidence'] * 100:.1f}"
+                if item["confidence"] is not None
+                else ("Belirtilmedi" if language == "tr" else "Not available")
+            )
+            st.markdown(f"""
+            <div class="glass-card" style="border-left: 4px solid #60a5fa;">
+                <div class="prediction-label" style="color: #93c5fd;">{item['title']}</div>
+                <p style="color: #e2e8f0;">{item['summary']}</p>
+                <p style="color: #cbd5e1;"><strong>Model güveni:</strong> {confidence_text}</p>
+                <p style="color: #cbd5e1;"><strong>Sonraki adım:</strong> {item['next_step']}</p>
+            </div>
+            """, unsafe_allow_html=True)
+
+        st.warning(summaries[0]["disclaimer"])
+        report_text = report_generator.generate_patient_report(
+            assessments, patient_name=patient_name, language=language
+        )
+        pdf_bytes = report_generator.generate_pdf(
+            assessments, patient_name=patient_name, language=language
+        )
+        col_txt, col_pdf = st.columns(2)
+        with col_txt:
+            st.download_button(
+                "📝 Hasta Raporunu İndir (.txt)",
+                data=report_text,
+                file_name=f"hasta_raporu_{datetime.now():%Y%m%d_%H%M%S}.txt",
+                mime="text/plain",
+                use_container_width=True,
+            )
+        with col_pdf:
+            st.download_button(
+                "📄 Hasta Raporunu İndir (.pdf)",
+                data=pdf_bytes,
+                file_name=f"hasta_raporu_{datetime.now():%Y%m%d_%H%M%S}.pdf",
+                mime="application/pdf",
+                use_container_width=True,
+            )
+
+
+# ─────────────────────────────────────────────────────────────
+# Tab 6: TF-IDF Bilgilendirme Asistanı
+# ─────────────────────────────────────────────────────────────
+with tab_chatbot:
+    st.markdown("### 💬 NeuroScan Bilgilendirme Asistanı")
+    st.caption(
+        "Sorular TF-IDF ile sayısal matrise dönüştürülür ve bilgi tabanındaki "
+        "en yakın soruyla kosinüs benzerliği üzerinden eşleştirilir."
+    )
+    question = st.text_input(
+        "Sorunuz",
+        placeholder="Örnek: Güven skoru ne anlama geliyor?",
+        key="chatbot_question",
+    )
+    if st.button("Yanıtla", key="chatbot_submit", use_container_width=True):
+        response = chatbot.answer(question)
+        if response.is_fallback:
+            st.warning(response.answer)
+        else:
+            st.success(response.answer)
+            with st.expander("TF-IDF eşleşme ayrıntısı"):
+                st.write(f"En yakın soru: {response.matched_question}")
+                st.write(f"Kosinüs benzerliği: {response.score:.3f}")
+
+    st.markdown("##### Örnek sorular")
+    st.markdown(
+        "- Güven skoru ne demek?\n"
+        "- Grad-CAM ısı haritası neyi gösterir?\n"
+        "- Anemi sonucu kesin tanı mı?\n"
+        "- Hangi doktora gitmeliyim?"
+    )
+    st.info("Asistan kişisel tanı, tedavi veya ilaç önerisi vermez.")
+
+
+# ─────────────────────────────────────────────────────────────
+# Tab 7: Model Bilgisi
 # ─────────────────────────────────────────────────────────────
 with tab_model:
     col_m1, col_m2 = st.columns([1, 1], gap="large")
