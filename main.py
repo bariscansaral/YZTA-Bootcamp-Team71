@@ -71,14 +71,5 @@ print(manager.predict_all(test_df_eksik))
 
 final_results, scores = manager.predict_all(test_df_tam)
 reporter = ReportGenerator()
-print(reporter.generate_report(final_results, scores))
-
 print("\n--- Hasta Bilgilendirme Raporu ---")
-
-print(
-    reporter.generate_patient_report(
-        final_results,
-        scores,
-        patient_name="Test Hastası"
-    )
-)
+print(reporter.generate_report(final_results, scores, patient_name="Test Hastası")) 
