@@ -1,3 +1,7 @@
+
+
+# Bu model artık kullanılmıyor, bkz. model_report_v3_focal.md
+
 # Sprint 2 Model Raporu (v2)
 
 **Proje:** NeuroScan AI · **Takım:** NeuroVision (Takım 71)
