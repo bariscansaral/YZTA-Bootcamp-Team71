@@ -82,7 +82,7 @@ class ReportGenerator:
         return output.getvalue()
 
     # Geriye dönük uyumluluk: main.py'nin mevcut çağrısı çalışmaya devam eder.
-    def generate_report(self, results, reliability_scores):
+    def generate_report(self, results, reliability_scores, patient_name="Belirtilmedi"):
         assessments = {}
         anemia_code = {"Not Anemia": "0", "Anemia": "1"}.get(results.get("anemia"))
         autoimmune_code = {
@@ -94,7 +94,7 @@ class ReportGenerator:
             assessments["anemia"] = {"code": anemia_code, "confidence": reliability_scores.get("anemia")}
         if autoimmune_code is not None:
             assessments["autoimmune"] = {"code": autoimmune_code, "confidence": reliability_scores.get("autoimmune")}
-        return self.generate_patient_report(assessments)
+        return self.generate_patient_report(assessments, patient_name=patient_name)
 
     @staticmethod
     def _confidence(value, language):
