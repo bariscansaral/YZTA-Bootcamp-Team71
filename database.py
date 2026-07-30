@@ -3,6 +3,7 @@ import json
 
 class MedicalDB:
     def __init__(self, db_name="neuroscan_system.db"):
+        self.db_name = db_name
         self.conn = sqlite3.connect(db_name)
         self.create_tables()
 
@@ -49,3 +50,15 @@ class MedicalDB:
         cursor.execute("SELECT id FROM users WHERE full_name = ?", (full_name,))
         result=cursor.fetchone()
         return result[0] if result else None
+
+    def get_all_patients(self):
+        conn = sqlite3.connect(self.db_name)
+        conn.row_factory = sqlite3.Row
+        cursor = conn.cursor()
+
+        cursor.execute("SELECT * FROM users WHERE is_doctor = 0")
+        rows = cursor.fetchall()
+
+        patients_list = [dict(row) for row in rows]
+        conn.close()
+        return patients_list
