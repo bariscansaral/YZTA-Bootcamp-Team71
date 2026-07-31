@@ -2,7 +2,7 @@
 🧠 Derin Öğrenme ile MR Görüntülerinden Beyin Tümörü Tespiti
 Sprint 2 - Demo Arayüzü (Fine-tuned Model + Grad-CAM Modülü Entegreli)
 Geliştirici: Taha
-Model: MobileNetV2 fine-tuned (models/neuroscan_mobilenetv2_v2.keras)
+Model: MobileNetV2 fine-tuned (models/neuroscan_mobilenetv2_v3_focal.keras)
 """
 
 import os
@@ -420,7 +420,7 @@ AUTOIMMUNE_NOTES = {
 # ─────────────────────────────────────────────────────────────
 # Model Yükleme (Cache ile)
 # ─────────────────────────────────────────────────────────────
-MODEL_PATH = os.path.join(MODEL_DIR, "neuroscan_mobilenetv2_v2.keras")
+MODEL_PATH = os.path.join(MODEL_DIR, "neuroscan_mobilenetv2_v3_focal.keras")
 MODEL_FILENAME = os.path.basename(MODEL_PATH)
 
 
@@ -734,729 +734,756 @@ st.markdown('<div class="gradient-divider"></div>', unsafe_allow_html=True)
 
 # ─────────────────────────────────────────────────────────────
 # Sekmeler
-# ─────────────────────────────────────────────────────────────
-tab_analiz, tab_aciklanabilirlik, tab_anemi, tab_otoimmun, tab_hasta, tab_chatbot, tab_model, tab_hakkinda = st.tabs(
-    [
-        "🔬 Analiz", "🧭 Açıklanabilirlik", "🩸 Anemi Testi",
-        "🧬 Otoimmün Testi", "👤 Hasta Paneli", "💬 Asistan",
-        "📊 Model Bilgisi", "ℹ️ Hakkında",
-    ]
-)
+st.sidebar.markdown('---')
+user_role = st.sidebar.radio('Görünüm Seçimi', ['👨‍⚕️ Doktor Portalı', '👤 Hasta Portalı'], index=0)
 
+if user_role == '👨‍⚕️ Doktor Portalı':
+    tab_analiz, tab_aciklanabilirlik, tab_anemi, tab_otoimmun, tab_model, tab_hakkinda = st.tabs(
+        ['🔬 Analiz', '🧭 Açıklanabilirlik', '🩸 Anemi Testi', '🧬 Otoimmün Testi', '📊 Model Bilgisi', 'ℹ️ Hakkında']
+    )
 
 # ─────────────────────────────────────────────────────────────
 # Tab 1: Analiz
 # ─────────────────────────────────────────────────────────────
-with tab_analiz:
-    col_upload, col_result = st.columns([1, 1], gap="large")
+    with tab_analiz:
+        col_upload, col_result = st.columns([1, 1], gap="large")
 
-    with col_upload:
-        st.markdown("### 📤 MR Görüntüsü Yükleme")
+        with col_upload:
+            st.markdown("### 📤 MR Görüntüsü Yükleme")
 
-        st.markdown("""
-        <div class="upload-zone">
-            <div class="upload-icon">🩻</div>
-            <div class="upload-text">
-                Aşağıdaki butonu kullanarak bir beyin MR görüntüsü yükleyin<br>
-                <span style="color: #64748b; font-size: 0.85rem;">Desteklenen formatlar: JPG, JPEG, PNG</span>
-            </div>
-        </div>
-        """, unsafe_allow_html=True)
-
-        uploaded_file = st.file_uploader(
-            "MR görüntüsü seçin",
-            type=["jpg", "jpeg", "png"],
-            help="Beyin MR görüntüsünü JPG veya PNG formatında yükleyiniz.",
-            label_visibility="collapsed",
-        )
-
-        if uploaded_file is not None:
-            image = Image.open(uploaded_file).convert("RGB")
-
-            st.markdown("#### 🖼️ Yüklenen Görüntü")
-            st.image(image, width="stretch", caption="Yüklenen MR Görüntüsü")
-
-            w, h = image.size
-            st.markdown(f"""
-            <div class="result-card" style="margin-top: 0.5rem;">
-                <div style="color: #94a3b8; font-size: 0.85rem;">
-                    📐 <strong>Boyut:</strong> {w} × {h} px &nbsp;|&nbsp;
-                    📁 <strong>Dosya:</strong> {uploaded_file.name} &nbsp;|&nbsp;
-                    💾 <strong>Boyut:</strong> {uploaded_file.size / 1024:.1f} KB
+            st.markdown("""
+            <div class="upload-zone">
+                <div class="upload-icon">🩻</div>
+                <div class="upload-text">
+                    Aşağıdaki butonu kullanarak bir beyin MR görüntüsü yükleyin<br>
+                    <span style="color: #64748b; font-size: 0.85rem;">Desteklenen formatlar: JPG, JPEG, PNG</span>
                 </div>
             </div>
             """, unsafe_allow_html=True)
 
-    with col_result:
-        st.markdown("### 🔬 Tahmin Sonuçları")
+            uploaded_file = st.file_uploader(
+                "MR görüntüsü seçin",
+                type=["jpg", "jpeg", "png"],
+                help="Beyin MR görüntüsünü JPG veya PNG formatında yükleyiniz.",
+                label_visibility="collapsed",
+            )
 
-        if uploaded_file is not None:
-            analyze_btn = st.button("🚀 Analizi Başlat", use_container_width=True)
+            if uploaded_file is not None:
+                image = Image.open(uploaded_file).convert("RGB")
 
-            if analyze_btn:
-                if not MODEL_LOADED:
-                    st.error(f"❌ Model yüklenemedi. Lütfen `models/{MODEL_FILENAME}` dosyasının proje klasöründe olduğundan emin olun.")
-                else:
-                    progress_text = st.empty()
-                    progress_bar = st.progress(0)
+                st.markdown("#### 🖼️ Yüklenen Görüntü")
+                st.image(image, width="stretch", caption="Yüklenen MR Görüntüsü")
 
-                    steps = [
-                        ("🔄 MR görüntüsü ön işleniyor...", 0.2),
-                        ("📐 224×224 boyutuna yeniden boyutlandırılıyor...", 0.4),
-                        ("🧠 MobileNetV2 modeli ile çıkarım yapılıyor...", 0.7),
-                        ("📊 Sonuçlar değerlendiriliyor...", 0.9),
-                    ]
-                    for step_text, step_progress in steps:
-                        progress_text.markdown(
-                            f'<p style="color: #94a3b8; font-size: 0.9rem;">{step_text}</p>',
-                            unsafe_allow_html=True,
-                        )
-                        progress_bar.progress(step_progress)
-                        time.sleep(0.35)
-
-                    img_array = preprocess_image(image)
-                    result = predict_with_model(model, img_array)
-
-                    progress_text.markdown(
-                        '<p style="color: #34d399; font-size: 0.9rem;">✅ Analiz tamamlandı!</p>',
-                        unsafe_allow_html=True,
-                    )
-                    progress_bar.progress(1.0)
-                    time.sleep(0.3)
-                    progress_text.empty()
-                    progress_bar.empty()
-
-                    st.session_state["last_result"] = result
-                    st.session_state["last_image"] = image
-                    st.session_state["last_img_array"] = img_array
-                    st.session_state["last_filename"] = uploaded_file.name
-                    st.session_state.setdefault("assessments", {})["tumor"] = {
-                        "code": result["prediction"],
-                        "confidence": result["confidence"],
-                    }
-
-                    st.session_state["history"].insert(0, {
-                        "Zaman": datetime.now().strftime("%H:%M:%S"),
-                        "Dosya": uploaded_file.name,
-                        "Tahmin": TUMOR_CLASSES[result["prediction"]]["label_tr"],
-                        "Güven": f"%{result['confidence'] * 100:.1f}",
-                    })
-
-        # Sonuçları göster
-        if "last_result" in st.session_state:
-            result = st.session_state["last_result"]
-            pred_class = result["prediction"]
-            pred_info = TUMOR_CLASSES[pred_class]
-            confidence = result["confidence"]
-
-            if confidence >= 0.85:
-                conf_class = "confidence-high"
-                conf_label = "Yüksek Güven"
-            elif confidence >= 0.65:
-                conf_class = "confidence-medium"
-                conf_label = "Orta Güven"
-            else:
-                conf_class = "confidence-low"
-                conf_label = "Düşük Güven"
-
-            st.markdown(f"""
-            <div class="glass-card" style="border-left: 4px solid {pred_info['color']};">
-                <div style="display: flex; align-items: center; gap: 12px; margin-bottom: 0.8rem;">
-                    <span style="font-size: 2.2rem;">{pred_info['icon']}</span>
-                    <div>
-                        <div class="prediction-label" style="color: {pred_info['color']};">
-                            {pred_info['label_tr']}
-                        </div>
-                        <div style="color: #94a3b8; font-size: 0.88rem;">
-                            Sınıf: <code>{pred_class}</code> · Çıkarım: {result['inference_ms']:.0f} ms
-                        </div>
+                w, h = image.size
+                st.markdown(f"""
+                <div class="result-card" style="margin-top: 0.5rem;">
+                    <div style="color: #94a3b8; font-size: 0.85rem;">
+                        📐 <strong>Boyut:</strong> {w} × {h} px &nbsp;|&nbsp;
+                        📁 <strong>Dosya:</strong> {uploaded_file.name} &nbsp;|&nbsp;
+                        💾 <strong>Boyut:</strong> {uploaded_file.size / 1024:.1f} KB
                     </div>
                 </div>
-                <p style="color: #cbd5e1; font-size: 0.9rem; margin: 0;">
-                    {pred_info['desc']}
-                </p>
-            </div>
-            """, unsafe_allow_html=True)
+                """, unsafe_allow_html=True)
 
-            st.markdown(f"""
-            <div class="result-card">
-                <div style="display: flex; justify-content: space-between; align-items: baseline;">
-                    <span style="color: #e2e8f0; font-weight: 600;">🎯 Güven Skoru</span>
-                    <span class="{conf_class}" style="font-size: 1.6rem; font-weight: 700;">
-                        %{confidence * 100:.1f}
-                    </span>
+        with col_result:
+            st.markdown("### 🔬 Tahmin Sonuçları")
+
+            if uploaded_file is not None:
+                analyze_btn = st.button("🚀 Analizi Başlat", use_container_width=True)
+
+                if analyze_btn:
+                    if not MODEL_LOADED:
+                        st.error(f"❌ Model yüklenemedi. Lütfen `models/{MODEL_FILENAME}` dosyasının proje klasöründe olduğundan emin olun.")
+                    else:
+                        progress_text = st.empty()
+                        progress_bar = st.progress(0)
+
+                        steps = [
+                            ("🔄 MR görüntüsü ön işleniyor...", 0.2),
+                            ("📐 224×224 boyutuna yeniden boyutlandırılıyor...", 0.4),
+                            ("🧠 MobileNetV2 modeli ile çıkarım yapılıyor...", 0.7),
+                            ("📊 Sonuçlar değerlendiriliyor...", 0.9),
+                        ]
+                        for step_text, step_progress in steps:
+                            progress_text.markdown(
+                                f'<p style="color: #94a3b8; font-size: 0.9rem;">{step_text}</p>',
+                                unsafe_allow_html=True,
+                            )
+                            progress_bar.progress(step_progress)
+                            time.sleep(0.35)
+
+                        img_array = preprocess_image(image)
+                        result = predict_with_model(model, img_array)
+
+                        progress_text.markdown(
+                            '<p style="color: #34d399; font-size: 0.9rem;">✅ Analiz tamamlandı!</p>',
+                            unsafe_allow_html=True,
+                        )
+                        progress_bar.progress(1.0)
+                        time.sleep(0.3)
+                        progress_text.empty()
+                        progress_bar.empty()
+
+                        st.session_state["last_result"] = result
+                        st.session_state["last_image"] = image
+                        st.session_state["last_img_array"] = img_array
+                        st.session_state["last_filename"] = uploaded_file.name
+                        st.session_state.setdefault("assessments", {})["tumor"] = {
+                            "code": result["prediction"],
+                            "confidence": result["confidence"],
+                        }
+
+                        st.session_state["history"].insert(0, {
+                            "Zaman": datetime.now().strftime("%H:%M:%S"),
+                            "Dosya": uploaded_file.name,
+                            "Tahmin": TUMOR_CLASSES[result["prediction"]]["label_tr"],
+                            "Güven": f"%{result['confidence'] * 100:.1f}",
+                        })
+
+            # Sonuçları göster
+            if "last_result" in st.session_state:
+                result = st.session_state["last_result"]
+                pred_class = result["prediction"]
+                pred_info = TUMOR_CLASSES[pred_class]
+                confidence = result["confidence"]
+
+                if confidence >= 0.85:
+                    conf_class = "confidence-high"
+                    conf_label = "Yüksek Güven"
+                elif confidence >= 0.65:
+                    conf_class = "confidence-medium"
+                    conf_label = "Orta Güven"
+                else:
+                    conf_class = "confidence-low"
+                    conf_label = "Düşük Güven"
+
+                st.markdown(f"""
+                <div class="glass-card" style="border-left: 4px solid {pred_info['color']};">
+                    <div style="display: flex; align-items: center; gap: 12px; margin-bottom: 0.8rem;">
+                        <span style="font-size: 2.2rem;">{pred_info['icon']}</span>
+                        <div>
+                            <div class="prediction-label" style="color: {pred_info['color']};">
+                                {pred_info['label_tr']}
+                            </div>
+                            <div style="color: #94a3b8; font-size: 0.88rem;">
+                                Sınıf: <code>{pred_class}</code> · Çıkarım: {result['inference_ms']:.0f} ms
+                            </div>
+                        </div>
+                    </div>
+                    <p style="color: #cbd5e1; font-size: 0.9rem; margin: 0;">
+                        {pred_info['desc']}
+                    </p>
                 </div>
-                <div class="confidence-bar-container" style="margin-top: 8px;">
-                    <div class="confidence-bar"
-                         style="width: {confidence * 100:.1f}%;
-                                background: {pred_info['bar_color']};"></div>
-                </div>
-                <div style="color: #94a3b8; font-size: 0.82rem; text-align: right;">
-                    {conf_label}
-                </div>
-            </div>
-            """, unsafe_allow_html=True)
+                """, unsafe_allow_html=True)
 
-            st.markdown("""
-            <div style="color: #e2e8f0; font-weight: 600; margin: 0.4rem 0 0.6rem;">
-                📊 Tüm Sınıf Olasılıkları
-            </div>
-            """, unsafe_allow_html=True)
-            st.altair_chart(
-                build_probability_chart(result["all_scores"], pred_class),
-                use_container_width=True,
-            )
-
-            report_text = build_report_text(
-                result,
-                st.session_state.get("last_filename", "bilinmiyor"),
-                st.session_state["last_image"].size,
-            )
-            st.download_button(
-                "📄 Analiz Raporunu İndir (.txt)",
-                data=report_text,
-                file_name=f"analiz_raporu_{datetime.now().strftime('%Y%m%d_%H%M%S')}.txt",
-                mime="text/plain",
-                use_container_width=True,
-            )
-
-            st.markdown("""
-            <div style="background: rgba(96, 165, 250, 0.08);
-                        border: 1px solid rgba(96, 165, 250, 0.25);
-                        border-radius: 10px;
-                        padding: 0.8rem 1rem;
-                        margin-top: 1rem;">
-                <span style="color: #93c5fd; font-size: 0.85rem;">
-                    🧠 <strong>Model:</strong> MobileNetV2 (Fine-tuned) · Giriş: 224×224×3 · Çıkış: Softmax(4)
-                    &nbsp;|&nbsp; Görselin altına bakan bölgeleri incelemek için
-                    <strong>🧭 Açıklanabilirlik</strong> sekmesine göz atın.
-                </span>
-            </div>
-            """, unsafe_allow_html=True)
-
-        elif uploaded_file is None:
-            st.markdown("""
-            <div class="glass-card" style="text-align: center; padding: 4rem 2rem;">
-                <div style="font-size: 4rem; margin-bottom: 1rem;">🔬</div>
-                <div style="color: #94a3b8; font-size: 1.1rem; font-weight: 500;">
-                    Analiz bekleniyor
-                </div>
-                <div style="color: #64748b; font-size: 0.9rem; margin-top: 0.5rem;">
-                    Soldaki panelden bir MR görüntüsü yükleyerek<br>
-                    tahmin sonuçlarını görüntüleyebilirsiniz.
-                </div>
-            </div>
-            """, unsafe_allow_html=True)
-
-    # ── Analiz Geçmişi ──
-    if st.session_state["history"]:
-        st.markdown('<div class="gradient-divider"></div>', unsafe_allow_html=True)
-        col_h1, col_h2 = st.columns([5, 1])
-        with col_h1:
-            st.markdown("### 🕘 Bu Oturumdaki Analiz Geçmişi")
-        with col_h2:
-            if st.button("🗑️ Temizle", use_container_width=True):
-                st.session_state["history"] = []
-                st.rerun()
-        st.dataframe(
-            pd.DataFrame(st.session_state["history"]),
-            use_container_width=True,
-            hide_index=True,
-        )
-
-
-# ─────────────────────────────────────────────────────────────
-# Tab 2: Açıklanabilirlik (Grad-CAM)
-# ─────────────────────────────────────────────────────────────
-with tab_aciklanabilirlik:
-    st.markdown("### 🧭 Modelin Odaklandığı Bölgeler (Grad-CAM)")
-    st.markdown(
-        "Grad-CAM (Gradient-weighted Class Activation Mapping), modelin tahminini "
-        "verirken görüntünün hangi bölgelerine daha çok ağırlık verdiğini gösteren "
-        "bir açıklanabilir yapay zeka (XAI) tekniğidir. **Kırmızı/sarı** tonlar "
-        "modelin dikkatinin yoğunlaştığı, **mavi** tonlar ise daha az etkili olan "
-        "bölgeleri temsil eder."
-    )
-
-    if "last_result" not in st.session_state:
-        st.info("Isı haritasını görüntülemek için önce **🔬 Analiz** sekmesinden bir MR görüntüsü yükleyip analiz başlatın.")
-    elif not MODEL_LOADED:
-        st.error("Model yüklenemediği için açıklanabilirlik haritası oluşturulamıyor.")
-    else:
-        try:
-            result = st.session_state["last_result"]
-            image = st.session_state["last_image"]
-            img_array = st.session_state["last_img_array"]
-            heatmap, _ = make_gradcam_heatmap(img_array, model, class_index=result["pred_index"])
-            overlay = overlay_heatmap(image, heatmap)
-
-            pred_info = TUMOR_CLASSES[result["prediction"]]
-            col_g1, col_g2 = st.columns(2)
-            with col_g1:
-                st.image(image, width="stretch", caption="Orijinal MR Görüntüsü")
-            with col_g2:
-                st.image(overlay, width="stretch", caption=f"Grad-CAM — {pred_info['label_tr']} tahmini için")
-
-            st.markdown(f"""
-            <div class="result-card">
-                <span style="color: #93c5fd; font-size: 0.88rem;">
-                    ℹ️ Bu ısı haritası, <strong>{pred_info['label_tr']}</strong> sınıfı için modelin
-                    son konvolüsyon katmanındaki (MobileNetV2 · <code>out_relu</code>, 7×7×1280)
-                    aktivasyon gradyanlarından hesaplanmıştır. Yalnızca açıklama/görselleştirme
-                    amaçlıdır; klinik bir bulgu niteliği taşımaz.
-                </span>
-            </div>
-            """, unsafe_allow_html=True)
-        except Exception as e:
-            st.warning(
-                "Grad-CAM ısı haritası bu görüntü için hesaplanamadı. "
-                f"Teknik detay: {e}"
-            )
-
-
-# ─────────────────────────────────────────────────────────────
-# Tab 3: Anemi Testi
-# ─────────────────────────────────────────────────────────────
-with tab_anemi:
-    st.markdown("### 🩸 Anemi Risk Değerlendirmesi")
-    st.markdown(
-        "Temel kırmızı kan hücresi indekslerinizi girerek anemi riskini "
-        "değerlendiren bir **Random Forest** sınıflandırma modeli çalıştırır."
-    )
-
-    if not ANEMIA_MODEL_LOADED:
-        st.error("❌ Anemi modeli yüklenemedi. Lütfen `models/anemia_model.pkl` dosyasının proje klasöründe olduğundan emin olun.")
-    else:
-        with st.form("anemia_form"):
-            col1, col2 = st.columns(2)
-            with col1:
-                anemia_gender_label = st.selectbox("Cinsiyet", ["Kadın", "Erkek"], key="anemia_gender")
-                anemia_hemoglobin = st.number_input("Hemoglobin (g/dL)", min_value=5.0, max_value=20.0, value=13.4, step=0.1)
-                anemia_mch = st.number_input("MCH (pg)", min_value=15.0, max_value=40.0, value=22.9, step=0.1)
-            with col2:
-                anemia_mchc = st.number_input("MCHC (g/dL)", min_value=25.0, max_value=38.0, value=30.3, step=0.1)
-                anemia_mcv = st.number_input("MCV (fL)", min_value=50.0, max_value=120.0, value=85.5, step=0.1)
-            anemia_submitted = st.form_submit_button("🩸 Anemi Riskini Hesapla", use_container_width=True)
-
-        if anemia_submitted:
-            # Anemi modeli: Gender 0=Kadın, 1=Erkek (bkz. docs/dataset.md)
-            anemia_row = pd.DataFrame([{
-                "Gender": 0 if anemia_gender_label == "Kadın" else 1,
-                "Hemoglobin": anemia_hemoglobin,
-                "MCH": anemia_mch,
-                "MCHC": anemia_mchc,
-                "MCV": anemia_mcv,
-            }])[ANEMIA_FEATURES]
-
-            anemia_pred = str(int(anemia_model.predict(anemia_row)[0]))
-            anemia_label = ANEMIA_DISPLAY_NAMES[anemia_pred]
-            anemia_conf = None
-            if hasattr(anemia_model, "predict_proba"):
-                anemia_conf = float(anemia_model.predict_proba(anemia_row)[0][int(anemia_pred)])
-
-            anemia_color = "#f87171" if anemia_pred == "1" else "#34d399"
-            st.markdown(f"""
-            <div class="glass-card" style="border-left: 4px solid {anemia_color};">
-                <div class="prediction-label" style="color: {anemia_color};">{anemia_label}</div>
-                <p style="color: #cbd5e1; font-size: 0.9rem; margin: 0.5rem 0 0;">
-                    {ANEMIA_NOTES[anemia_pred]}
-                </p>
-            </div>
-            """, unsafe_allow_html=True)
-
-            if anemia_conf is not None:
                 st.markdown(f"""
                 <div class="result-card">
                     <div style="display: flex; justify-content: space-between; align-items: baseline;">
-                        <span style="color: #e2e8f0; font-weight: 600;">🎯 Model Güveni</span>
-                        <span style="color: {anemia_color}; font-size: 1.4rem; font-weight: 700;">%{anemia_conf * 100:.1f}</span>
+                        <span style="color: #e2e8f0; font-weight: 600;">🎯 Güven Skoru</span>
+                        <span class="{conf_class}" style="font-size: 1.6rem; font-weight: 700;">
+                            %{confidence * 100:.1f}
+                        </span>
                     </div>
                     <div class="confidence-bar-container" style="margin-top: 8px;">
-                        <div class="confidence-bar" style="width: {anemia_conf * 100:.1f}%; background: {anemia_color};"></div>
+                        <div class="confidence-bar"
+                             style="width: {confidence * 100:.1f}%;
+                                    background: {pred_info['bar_color']};"></div>
+                    </div>
+                    <div style="color: #94a3b8; font-size: 0.82rem; text-align: right;">
+                        {conf_label}
                     </div>
                 </div>
                 """, unsafe_allow_html=True)
 
-            st.session_state.setdefault("assessments", {})["anemia"] = {
-                "code": anemia_pred,
-                "confidence": anemia_conf,
-            }
+                st.markdown("""
+                <div style="color: #e2e8f0; font-weight: 600; margin: 0.4rem 0 0.6rem;">
+                    📊 Tüm Sınıf Olasılıkları
+                </div>
+                """, unsafe_allow_html=True)
+                st.altair_chart(
+                    build_probability_chart(result["all_scores"], pred_class),
+                    use_container_width=True,
+                )
+
+                report_text = build_report_text(
+                    result,
+                    st.session_state.get("last_filename", "bilinmiyor"),
+                    st.session_state["last_image"].size,
+                )
+                st.download_button(
+                    "📄 Analiz Raporunu İndir (.txt)",
+                    data=report_text,
+                    file_name=f"analiz_raporu_{datetime.now().strftime('%Y%m%d_%H%M%S')}.txt",
+                    mime="text/plain",
+                    use_container_width=True,
+                )
+
+                st.markdown("""
+                <div style="background: rgba(96, 165, 250, 0.08);
+                            border: 1px solid rgba(96, 165, 250, 0.25);
+                            border-radius: 10px;
+                            padding: 0.8rem 1rem;
+                            margin-top: 1rem;">
+                    <span style="color: #93c5fd; font-size: 0.85rem;">
+                        🧠 <strong>Model:</strong> MobileNetV2 (Fine-tuned) · Giriş: 224×224×3 · Çıkış: Softmax(4)
+                        &nbsp;|&nbsp; Görselin altına bakan bölgeleri incelemek için
+                        <strong>🧭 Açıklanabilirlik</strong> sekmesine göz atın.
+                    </span>
+                </div>
+                """, unsafe_allow_html=True)
+
+            elif uploaded_file is None:
+                st.markdown("""
+                <div class="glass-card" style="text-align: center; padding: 4rem 2rem;">
+                    <div style="font-size: 4rem; margin-bottom: 1rem;">🔬</div>
+                    <div style="color: #94a3b8; font-size: 1.1rem; font-weight: 500;">
+                        Analiz bekleniyor
+                    </div>
+                    <div style="color: #64748b; font-size: 0.9rem; margin-top: 0.5rem;">
+                        Soldaki panelden bir MR görüntüsü yükleyerek<br>
+                        tahmin sonuçlarını görüntüleyebilirsiniz.
+                    </div>
+                </div>
+                """, unsafe_allow_html=True)
+
+        # ── Analiz Geçmişi ──
+        if st.session_state["history"]:
+            st.markdown('<div class="gradient-divider"></div>', unsafe_allow_html=True)
+            col_h1, col_h2 = st.columns([5, 1])
+            with col_h1:
+                st.markdown("### 🕘 Bu Oturumdaki Analiz Geçmişi")
+            with col_h2:
+                if st.button("🗑️ Temizle", use_container_width=True):
+                    st.session_state["history"] = []
+                    st.rerun()
+            st.dataframe(
+                pd.DataFrame(st.session_state["history"]),
+                use_container_width=True,
+                hide_index=True,
+            )
 
 
-# ─────────────────────────────────────────────────────────────
-# Tab 4: Otoimmün Testi
-# ─────────────────────────────────────────────────────────────
-with tab_otoimmun:
-    st.markdown("### 🧬 Otoimmün Hastalık Değerlendirmesi")
-    st.markdown(
-        "Tam kan sayımı (CBC) ve inflamasyon belirteçlerini girerek 6 otoimmün "
-        "hastalık kategorisinden birini tahmin eden bir **LightGBM** modeli çalıştırır."
-    )
+    # ─────────────────────────────────────────────────────────────
+    # Tab 2: Açıklanabilirlik (Grad-CAM)
+    # ─────────────────────────────────────────────────────────────
+    with tab_aciklanabilirlik:
+        st.markdown("### 🧭 Modelin Odaklandığı Bölgeler (Grad-CAM)")
+        st.markdown(
+            "Grad-CAM (Gradient-weighted Class Activation Mapping), modelin tahminini "
+            "verirken görüntünün hangi bölgelerine daha çok ağırlık verdiğini gösteren "
+            "bir açıklanabilir yapay zeka (XAI) tekniğidir. **Kırmızı/sarı** tonlar "
+            "modelin dikkatinin yoğunlaştığı, **mavi** tonlar ise daha az etkili olan "
+            "bölgeleri temsil eder."
+        )
 
-    if not AUTOIMMUNE_MODEL_LOADED:
-        st.error("❌ Otoimmün modeli yüklenemedi. Lütfen `models/autoimmune_model.pkl` dosyasının proje klasöründe olduğundan emin olun.")
-    else:
-        with st.form("autoimmune_form"):
-            st.markdown("##### 👤 Demografik Bilgiler")
-            col1, col2 = st.columns(2)
-            with col1:
-                auto_age = st.number_input("Yaş", min_value=1, max_value=120, value=45, step=1)
-            with col2:
-                auto_gender_label = st.selectbox("Cinsiyet", ["Erkek", "Kadın"], key="auto_gender")
+        if "last_result" not in st.session_state:
+            st.info("Isı haritasını görüntülemek için önce **🔬 Analiz** sekmesinden bir MR görüntüsü yükleyip analiz başlatın.")
+        elif not MODEL_LOADED:
+            st.error("Model yüklenemediği için açıklanabilirlik haritası oluşturulamıyor.")
+        else:
+            try:
+                result = st.session_state["last_result"]
+                image = st.session_state["last_image"]
+                img_array = st.session_state["last_img_array"]
+                heatmap, _ = make_gradcam_heatmap(img_array, model, class_index=result["pred_index"])
+                overlay = overlay_heatmap(image, heatmap)
 
-            st.markdown("##### 🔴 Kırmızı Kan Hücreleri & İndeksleri")
-            col1, col2, col3, col4 = st.columns(4)
-            with col1:
-                auto_rbc = st.number_input("RBC Count", min_value=2.0, max_value=7.0, value=4.3, step=0.01)
-                auto_rdw = st.number_input("RDW", min_value=10.0, max_value=20.0, value=14.0, step=0.1)
-            with col2:
-                auto_hgb = st.number_input("Hemoglobin", min_value=5.0, max_value=20.0, value=12.5, step=0.1)
-                auto_retic = st.number_input("Reticulocyte Count", min_value=0.1, max_value=5.0, value=1.9, step=0.01)
-            with col3:
-                auto_hct = st.number_input("Hematocrit", min_value=20.0, max_value=55.0, value=40.6, step=0.1)
-                auto_mch = st.number_input("MCH", min_value=15.0, max_value=40.0, value=29.1, step=0.1)
-            with col4:
-                auto_mcv = st.number_input("MCV", min_value=50.0, max_value=120.0, value=89.7, step=0.1)
-                auto_mchc = st.number_input("MCHC", min_value=25.0, max_value=40.0, value=33.4, step=0.1)
+                pred_info = TUMOR_CLASSES[result["prediction"]]
+                col_g1, col_g2 = st.columns(2)
+                with col_g1:
+                    st.image(image, width="stretch", caption="Orijinal MR Görüntüsü")
+                with col_g2:
+                    st.image(overlay, width="stretch", caption=f"Grad-CAM — {pred_info['label_tr']} tahmini için")
 
-            st.markdown("##### ⚪ Beyaz Kan Hücreleri")
-            col1, col2, col3 = st.columns(3)
-            with col1:
-                auto_wbc = st.number_input("WBC Count", min_value=1000, max_value=20000, value=8000, step=100)
-                auto_neut = st.number_input("Neutrophils (%)", min_value=10.0, max_value=90.0, value=52.6, step=0.1)
-            with col2:
-                auto_lymph = st.number_input("Lymphocytes (%)", min_value=5.0, max_value=60.0, value=29.7, step=0.1)
-                auto_mono = st.number_input("Monocytes (%)", min_value=0.5, max_value=15.0, value=6.0, step=0.1)
-            with col3:
-                auto_eos = st.number_input("Eosinophils (%)", min_value=0.1, max_value=10.0, value=3.0, step=0.1)
-                auto_baso = st.number_input("Basophils (%)", min_value=0.1, max_value=3.0, value=1.0, step=0.1)
+                st.markdown(f"""
+                <div class="result-card">
+                    <span style="color: #93c5fd; font-size: 0.88rem;">
+                        ℹ️ Bu ısı haritası, <strong>{pred_info['label_tr']}</strong> sınıfı için modelin
+                        son konvolüsyon katmanındaki (MobileNetV2 · <code>out_relu</code>, 7×7×1280)
+                        aktivasyon gradyanlarından hesaplanmıştır. Yalnızca açıklama/görselleştirme
+                        amaçlıdır; klinik bir bulgu niteliği taşımaz.
+                    </span>
+                </div>
+                """, unsafe_allow_html=True)
+            except Exception as e:
+                st.warning(
+                    "Grad-CAM ısı haritası bu görüntü için hesaplanamadı. "
+                    f"Teknik detay: {e}"
+                )
 
-            st.markdown("##### 🩹 Trombositler & İnflamasyon Belirteçleri")
-            col1, col2, col3, col4 = st.columns(4)
-            with col1:
-                auto_plt = st.number_input("PLT Count", min_value=50000, max_value=600000, value=250000, step=1000)
-            with col2:
-                auto_mpv = st.number_input("MPV", min_value=5.0, max_value=15.0, value=9.5, step=0.1)
-            with col3:
-                auto_crp = st.number_input("CRP", min_value=0.0, max_value=200.0, value=5.0, step=0.5)
-            with col4:
-                auto_esr = st.number_input("ESR", min_value=0.0, max_value=120.0, value=15.0, step=1.0)
 
-            autoimmune_submitted = st.form_submit_button("🧬 Otoimmün Değerlendirmeyi Başlat", use_container_width=True)
+    # ─────────────────────────────────────────────────────────────
+    # Tab 3: Anemi Testi
+    # ─────────────────────────────────────────────────────────────
+    with tab_anemi:
+        st.markdown("### 🩸 Anemi Risk Değerlendirmesi")
+        st.markdown(
+            "Temel kırmızı kan hücresi indekslerinizi girerek anemi riskini "
+            "değerlendiren bir **Random Forest** sınıflandırma modeli çalıştırır."
+        )
 
-        if autoimmune_submitted:
-            # Otoimmün modeli: Gender 0=Erkek, 1=Kadın — anemi modelinin TERSİ
-            # kodlama (bkz. notebooks/03_blood_count_eda_and_model.ipynb).
-            auto_row = pd.DataFrame([{
-                "Age": auto_age,
-                "Gender": 0 if auto_gender_label == "Erkek" else 1,
-                "RBC_Count": auto_rbc, "Hemoglobin": auto_hgb, "Hematocrit": auto_hct,
-                "MCV": auto_mcv, "MCH": auto_mch, "MCHC": auto_mchc, "RDW": auto_rdw,
-                "Reticulocyte_Count": auto_retic, "WBC_Count": auto_wbc,
-                "Neutrophils": auto_neut, "Lymphocytes": auto_lymph, "Monocytes": auto_mono,
-                "Eosinophils": auto_eos, "Basophils": auto_baso, "PLT_Count": auto_plt,
-                "MPV": auto_mpv, "CRP": auto_crp, "ESR": auto_esr,
-            }])[AUTOIMMUNE_FEATURES]
+        if not ANEMIA_MODEL_LOADED:
+            st.error("❌ Anemi modeli yüklenemedi. Lütfen `models/anemia_model.pkl` dosyasının proje klasöründe olduğundan emin olun.")
+        else:
+            with st.form("anemia_form"):
+                col1, col2 = st.columns(2)
+                with col1:
+                    anemia_gender_label = st.selectbox("Cinsiyet", ["Kadın", "Erkek"], key="anemia_gender")
+                    anemia_hemoglobin = st.number_input("Hemoglobin (g/dL)", min_value=5.0, max_value=20.0, value=13.4, step=0.1)
+                    anemia_mch = st.number_input("MCH (pg)", min_value=15.0, max_value=40.0, value=22.9, step=0.1)
+                with col2:
+                    anemia_mchc = st.number_input("MCHC (g/dL)", min_value=25.0, max_value=38.0, value=30.3, step=0.1)
+                    anemia_mcv = st.number_input("MCV (fL)", min_value=50.0, max_value=120.0, value=85.5, step=0.1)
+                anemia_submitted = st.form_submit_button("🩸 Anemi Riskini Hesapla", use_container_width=True)
 
-            auto_pred = str(int(autoimmune_model.predict(auto_row)[0]))
-            auto_label = AUTOIMMUNE_DISPLAY_NAMES[auto_pred]
-            auto_probs = autoimmune_model.predict_proba(auto_row)[0]
+            if anemia_submitted:
+                # Anemi modeli: Gender 0=Kadın, 1=Erkek (bkz. docs/dataset.md)
+                anemia_row = pd.DataFrame([{
+                    "Gender": 0 if anemia_gender_label == "Kadın" else 1,
+                    "Hemoglobin": anemia_hemoglobin,
+                    "MCH": anemia_mch,
+                    "MCHC": anemia_mchc,
+                    "MCV": anemia_mcv,
+                }])[ANEMIA_FEATURES]
 
+                anemia_pred = str(int(anemia_model.predict(anemia_row)[0]))
+                anemia_label = ANEMIA_DISPLAY_NAMES[anemia_pred]
+                anemia_conf = None
+                if hasattr(anemia_model, "predict_proba"):
+                    anemia_conf = float(anemia_model.predict_proba(anemia_row)[0][int(anemia_pred)])
+
+                anemia_color = "#f87171" if anemia_pred == "1" else "#34d399"
+                st.markdown(f"""
+                <div class="glass-card" style="border-left: 4px solid {anemia_color};">
+                    <div class="prediction-label" style="color: {anemia_color};">{anemia_label}</div>
+                    <p style="color: #cbd5e1; font-size: 0.9rem; margin: 0.5rem 0 0;">
+                        {ANEMIA_NOTES[anemia_pred]}
+                    </p>
+                </div>
+                """, unsafe_allow_html=True)
+
+                if anemia_conf is not None:
+                    st.markdown(f"""
+                    <div class="result-card">
+                        <div style="display: flex; justify-content: space-between; align-items: baseline;">
+                            <span style="color: #e2e8f0; font-weight: 600;">🎯 Model Güveni</span>
+                            <span style="color: {anemia_color}; font-size: 1.4rem; font-weight: 700;">%{anemia_conf * 100:.1f}</span>
+                        </div>
+                        <div class="confidence-bar-container" style="margin-top: 8px;">
+                            <div class="confidence-bar" style="width: {anemia_conf * 100:.1f}%; background: {anemia_color};"></div>
+                        </div>
+                    </div>
+                    """, unsafe_allow_html=True)
+
+                st.session_state.setdefault("assessments", {})["anemia"] = {
+                    "code": anemia_pred,
+                    "confidence": anemia_conf,
+                }
+
+
+    # ─────────────────────────────────────────────────────────────
+    # Tab 4: Otoimmün Testi
+    # ─────────────────────────────────────────────────────────────
+    with tab_otoimmun:
+        st.markdown("### 🧬 Otoimmün Hastalık Değerlendirmesi")
+        st.markdown(
+            "Tam kan sayımı (CBC) ve inflamasyon belirteçlerini girerek 6 otoimmün "
+            "hastalık kategorisinden birini tahmin eden bir **LightGBM** modeli çalıştırır."
+        )
+
+        if not AUTOIMMUNE_MODEL_LOADED:
+            st.error("❌ Otoimmün modeli yüklenemedi. Lütfen `models/autoimmune_model.pkl` dosyasının proje klasöründe olduğundan emin olun.")
+        else:
+            with st.form("autoimmune_form"):
+                st.markdown("##### 👤 Demografik Bilgiler")
+                col1, col2 = st.columns(2)
+                with col1:
+                    auto_age = st.number_input("Yaş", min_value=1, max_value=120, value=45, step=1)
+                with col2:
+                    auto_gender_label = st.selectbox("Cinsiyet", ["Erkek", "Kadın"], key="auto_gender")
+
+                st.markdown("##### 🔴 Kırmızı Kan Hücreleri & İndeksleri")
+                col1, col2, col3, col4 = st.columns(4)
+                with col1:
+                    auto_rbc = st.number_input("RBC Count", min_value=2.0, max_value=7.0, value=4.3, step=0.01)
+                    auto_rdw = st.number_input("RDW", min_value=10.0, max_value=20.0, value=14.0, step=0.1)
+                with col2:
+                    auto_hgb = st.number_input("Hemoglobin", min_value=5.0, max_value=20.0, value=12.5, step=0.1)
+                    auto_retic = st.number_input("Reticulocyte Count", min_value=0.1, max_value=5.0, value=1.9, step=0.01)
+                with col3:
+                    auto_hct = st.number_input("Hematocrit", min_value=20.0, max_value=55.0, value=40.6, step=0.1)
+                    auto_mch = st.number_input("MCH", min_value=15.0, max_value=40.0, value=29.1, step=0.1)
+                with col4:
+                    auto_mcv = st.number_input("MCV", min_value=50.0, max_value=120.0, value=89.7, step=0.1)
+                    auto_mchc = st.number_input("MCHC", min_value=25.0, max_value=40.0, value=33.4, step=0.1)
+
+                st.markdown("##### ⚪ Beyaz Kan Hücreleri")
+                col1, col2, col3 = st.columns(3)
+                with col1:
+                    auto_wbc = st.number_input("WBC Count", min_value=1000, max_value=20000, value=8000, step=100)
+                    auto_neut = st.number_input("Neutrophils (%)", min_value=10.0, max_value=90.0, value=52.6, step=0.1)
+                with col2:
+                    auto_lymph = st.number_input("Lymphocytes (%)", min_value=5.0, max_value=60.0, value=29.7, step=0.1)
+                    auto_mono = st.number_input("Monocytes (%)", min_value=0.5, max_value=15.0, value=6.0, step=0.1)
+                with col3:
+                    auto_eos = st.number_input("Eosinophils (%)", min_value=0.1, max_value=10.0, value=3.0, step=0.1)
+                    auto_baso = st.number_input("Basophils (%)", min_value=0.1, max_value=3.0, value=1.0, step=0.1)
+
+                st.markdown("##### 🩹 Trombositler & İnflamasyon Belirteçleri")
+                col1, col2, col3, col4 = st.columns(4)
+                with col1:
+                    auto_plt = st.number_input("PLT Count", min_value=50000, max_value=600000, value=250000, step=1000)
+                with col2:
+                    auto_mpv = st.number_input("MPV", min_value=5.0, max_value=15.0, value=9.5, step=0.1)
+                with col3:
+                    auto_crp = st.number_input("CRP", min_value=0.0, max_value=200.0, value=5.0, step=0.5)
+                with col4:
+                    auto_esr = st.number_input("ESR", min_value=0.0, max_value=120.0, value=15.0, step=1.0)
+
+                autoimmune_submitted = st.form_submit_button("🧬 Otoimmün Değerlendirmeyi Başlat", use_container_width=True)
+
+            if autoimmune_submitted:
+                # Otoimmün modeli: Gender 0=Erkek, 1=Kadın — anemi modelinin TERSİ
+                # kodlama (bkz. notebooks/03_blood_count_eda_and_model.ipynb).
+                auto_row = pd.DataFrame([{
+                    "Age": auto_age,
+                    "Gender": 0 if auto_gender_label == "Erkek" else 1,
+                    "RBC_Count": auto_rbc, "Hemoglobin": auto_hgb, "Hematocrit": auto_hct,
+                    "MCV": auto_mcv, "MCH": auto_mch, "MCHC": auto_mchc, "RDW": auto_rdw,
+                    "Reticulocyte_Count": auto_retic, "WBC_Count": auto_wbc,
+                    "Neutrophils": auto_neut, "Lymphocytes": auto_lymph, "Monocytes": auto_mono,
+                    "Eosinophils": auto_eos, "Basophils": auto_baso, "PLT_Count": auto_plt,
+                    "MPV": auto_mpv, "CRP": auto_crp, "ESR": auto_esr,
+                }])[AUTOIMMUNE_FEATURES]
+
+                auto_pred = str(int(autoimmune_model.predict(auto_row)[0]))
+                auto_label = AUTOIMMUNE_DISPLAY_NAMES[auto_pred]
+                auto_probs = autoimmune_model.predict_proba(auto_row)[0]
+
+                st.markdown(f"""
+                <div class="glass-card" style="border-left: 4px solid #a78bfa;">
+                    <div class="prediction-label" style="color: #a78bfa;">{auto_label}</div>
+                    <p style="color: #cbd5e1; font-size: 0.9rem; margin: 0.5rem 0 0;">
+                        {AUTOIMMUNE_NOTES[auto_pred]}
+                    </p>
+                </div>
+                """, unsafe_allow_html=True)
+
+                st.markdown("""
+                <div style="color: #e2e8f0; font-weight: 600; margin: 0.4rem 0 0.6rem;">
+                    📊 Tüm Sınıf Olasılıkları
+                </div>
+                """, unsafe_allow_html=True)
+                for cls_name, score in sorted(
+                    zip(AUTOIMMUNE_CLASS_NAMES, auto_probs), key=lambda x: x[1], reverse=True
+                ):
+                    is_primary = cls_name == auto_pred
+                    weight = "700" if is_primary else "400"
+                    opacity = "1" if is_primary else "0.65"
+                    st.markdown(f"""
+                    <div style="margin-bottom: 8px; opacity: {opacity};">
+                        <div style="display: flex; justify-content: space-between; align-items: center;">
+                            <span style="color: #cbd5e1; font-weight: {weight}; font-size: 0.88rem;">
+                                {AUTOIMMUNE_DISPLAY_NAMES[cls_name]}
+                            </span>
+                            <span style="color: #cbd5e1; font-weight: {weight}; font-size: 0.88rem;">
+                                %{score * 100:.1f}
+                            </span>
+                        </div>
+                        <div class="confidence-bar-container">
+                            <div class="confidence-bar" style="width: {score * 100:.1f}%; background: linear-gradient(90deg, #7c3aed, #a78bfa);"></div>
+                        </div>
+                    </div>
+                    """, unsafe_allow_html=True)
+
+                if auto_probs.max() < 0.5:
+                    st.warning("⚠️ Model güveni düşük (%{:.0f}). Sonuç kesin bir tanı değildir.".format(auto_probs.max() * 100))
+
+                st.session_state.setdefault("assessments", {})["autoimmune"] = {
+                    "code": auto_pred,
+                    "confidence": float(auto_probs.max()),
+                }
+
+
+    # ─────────────────────────────────────────────────────────────
+    # Tab 5: Hasta Paneli — NLP, çeviri ve PDF
+    # ─────────────────────────────────────────────────────────────
+elif user_role == '👤 Hasta Portalı':
+    tab_hasta, tab_chatbot = st.tabs(['👤 Sonuçlar ve Rapor', '💬 Sohbet Asistanı'])
+    with tab_hasta:
+        st.markdown("### 👤 Hasta Dostu Sonuç Paneli")
+        st.caption(
+            "Teknik model çıktıları anlaşılır dile çevrilir. Aynı metin PDF raporunda "
+            "da kullanılır; böylece ekrandaki ve indirilen açıklamalar tutarlıdır."
+        )
+
+        col_patient, col_language = st.columns([2, 1])
+        with col_patient:
+            patient_name = st.text_input("Hasta adı (isteğe bağlı)", key="patient_report_name")
+        with col_language:
+            language_label = st.selectbox(
+                "Rapor dili",
+                list(SUPPORTED_LANGUAGES.values()),
+                key="patient_report_language",
+            )
+        language = next(code for code, label in SUPPORTED_LANGUAGES.items() if label == language_label)
+        assessments = st.session_state.get("assessments", {})
+
+        if not assessments:
+            st.info(
+                "Hasta panelini oluşturmak için önce MR, anemi veya otoimmün "
+                "sekmesinden en az bir analiz tamamlayın."
+            )
+        else:
+            summaries = build_patient_summary(assessments, language)
+            for item in summaries:
+                confidence_text = (
+                    f"%{item['confidence'] * 100:.1f}"
+                    if item["confidence"] is not None
+                    else ("Belirtilmedi" if language == "tr" else "Not available")
+                )
+                st.markdown(f"""
+                <div class="glass-card" style="border-left: 4px solid #60a5fa;">
+                    <div class="prediction-label" style="color: #93c5fd;">{item['title']}</div>
+                    <p style="color: #e2e8f0;">{item['summary']}</p>
+                    <p style="color: #cbd5e1;"><strong>Model güveni:</strong> {confidence_text}</p>
+                    <p style="color: #cbd5e1;"><strong>Sonraki adım:</strong> {item['next_step']}</p>
+                </div>
+                """, unsafe_allow_html=True)
+
+            st.warning(summaries[0]["disclaimer"])
+            report_text = report_generator.generate_patient_report(
+                assessments, patient_name=patient_name, language=language
+            )
+            pdf_bytes = report_generator.generate_pdf(
+                assessments, patient_name=patient_name, language=language
+            )
+            col_txt, col_pdf = st.columns(2)
+            with col_txt:
+                st.download_button(
+                    "📝 Hasta Raporunu İndir (.txt)",
+                    data=report_text,
+                    file_name=f"hasta_raporu_{datetime.now():%Y%m%d_%H%M%S}.txt",
+                    mime="text/plain",
+                    use_container_width=True,
+                )
+            with col_pdf:
+                st.download_button(
+                    "📄 Hasta Raporunu İndir (.pdf)",
+                    data=pdf_bytes,
+                    file_name=f"hasta_raporu_{datetime.now():%Y%m%d_%H%M%S}.pdf",
+                    mime="application/pdf",
+                    use_container_width=True,
+                )
+
+
+    # ─────────────────────────────────────────────────────────────
+    # Tab 6: TF-IDF Bilgilendirme Asistanı
+    # ─────────────────────────────────────────────────────────────
+    with tab_chatbot:
+        st.markdown("### 💬 NeuroScan Bilgilendirme Asistanı")
+        st.caption(
+            "NeuroScan Asistanı tıbbi terimleri açıklar ve raporunuzu anlamanıza yardımcı olur. "
+            "Sorularınız TF-IDF ile bilgi tabanındaki en uygun açıklamalarla eşleştirilir."
+        )
+
+        # Chat geçmişi başlatma
+        if "chat_history" not in st.session_state:
+            st.session_state.chat_history = [
+                {"role": "assistant", "content": "Merhaba! Size raporunuzdaki sonuçlar veya tıbbi terimler hakkında nasıl yardımcı olabilirim?", "extra": None}
+            ]
+
+        # Geçmiş mesajları ekrana yazdır
+        for msg in st.session_state.chat_history:
+            with st.chat_message(msg["role"]):
+                st.write(msg["content"])
+                if msg.get("extra"):
+                    with st.expander("TF-IDF Eşleşme Ayrıntısı"):
+                        st.write(f"En yakın soru: {msg['extra']['matched_question']}")
+                        st.write(f"Kosinüs benzerliği: {msg['extra']['score']:.3f}")
+
+        # Kullanıcı girişi
+        if prompt := st.chat_input("Sorunuzu buraya yazın (Örn: Güven skoru ne anlama geliyor?)"):
+            # Kullanıcı mesajını geçmişe ekle ve ekranda göster
+            st.session_state.chat_history.append({"role": "user", "content": prompt})
+            with st.chat_message("user"):
+                st.write(prompt)
+
+            # Bot yanıtı üret ve göster
+            with st.chat_message("assistant"):
+                with st.spinner("Yanıt düşünülüyor..."):
+                    response = chatbot.answer(prompt)
+                    
+                    if response.is_fallback:
+                        st.write(f"⚠️ {response.answer}")
+                        extra_info = None
+                    else:
+                        st.write(response.answer)
+                        extra_info = {
+                            "matched_question": response.matched_question,
+                            "score": response.score
+                        }
+                        with st.expander("TF-IDF Eşleşme Ayrıntısı"):
+                            st.write(f"En yakın soru: {response.matched_question}")
+                            st.write(f"Kosinüs benzerliği: {response.score:.3f}")
+
+            # Bot mesajını geçmişe kaydet
+            st.session_state.chat_history.append({
+                "role": "assistant", 
+                "content": response.answer if not response.is_fallback else f"⚠️ {response.answer}",
+                "extra": extra_info
+            })
+
+        st.info("Asistan kişisel tanı, tedavi veya ilaç önerisi vermez.")
+
+
+if user_role == '👨‍⚕️ Doktor Portalı':
+    # ─────────────────────────────────────────────────────────────
+    # Tab 7: Model Bilgisi
+    # ─────────────────────────────────────────────────────────────
+    with tab_model:
+        col_m1, col_m2 = st.columns([1, 1], gap="large")
+
+        with col_m1:
+            st.markdown("### 🏗️ Model Mimarisi")
+            st.markdown("""
+            ```
+            Input (224×224×3, ham piksel [0, 255])
+              ↓
+            Data Augmentation (yalnızca eğitimde aktif)
+              ↓
+            Normalizasyon: x / 127.5 − 1   (MobileNetV2 preprocess_input)
+              ↓
+            MobileNetV2 (Transfer Learning + 2 Fazlı Fine-tuning)
+              ↓
+            Global Average Pooling
+              ↓
+            Dropout
+              ↓
+            Dense(4, softmax)
+            ```
+            """)
+
+            st.markdown("### 📐 Giriş / Çıkış Özellikleri")
             st.markdown(f"""
-            <div class="glass-card" style="border-left: 4px solid #a78bfa;">
-                <div class="prediction-label" style="color: #a78bfa;">{auto_label}</div>
-                <p style="color: #cbd5e1; font-size: 0.9rem; margin: 0.5rem 0 0;">
-                    {AUTOIMMUNE_NOTES[auto_pred]}
+            - **Giriş boyutu:** 224 × 224 × 3
+            - **Giriş aralığı:** `[0, 255]` — normalizasyon modelin içinde yapılır
+            - **Çıkış:** 4 sınıflı softmax olasılık dağılımı
+            - **Sınıf sırası:** `{', '.join(CLASS_NAMES)}`
+            """)
+
+        with col_m2:
+            st.markdown("### 🔢 Parametre İstatistikleri")
+            c1, c2 = st.columns(2)
+            with c1:
+                st.metric("Toplam Parametre", "2.26M")
+            with c2:
+                st.metric("Eğitilebilir Parametre", "1.69M")
+            st.caption(
+                "İki fazlı fine-tuning uygulanmıştır: Faz 1'de MobileNetV2 gövdesi "
+                "dondurulup yalnızca sınıflandırma başlığı eğitilmiş, Faz 2'de gövdenin "
+                "son katmanları açılarak düşük öğrenme oranıyla (1e-5) fine-tune edilmiştir. "
+                "Bu nedenle eğitilebilir parametre sayısı (≈1.69M) baseline modele göre "
+                "çok daha yüksektir (bkz. `src/train_finetune.py`)."
+            )
+
+            st.markdown('<div class="gradient-divider"></div>', unsafe_allow_html=True)
+
+            st.markdown("### 🏷️ Sınıflandırma Kategorileri")
+            for cls_name in CLASS_NAMES:
+                info = TUMOR_CLASSES[cls_name]
+                st.markdown(f"""
+                <div class="result-card" style="padding: 0.9rem 1.2rem; margin-bottom: 0.6rem;">
+                    <div style="color: {info['color']}; font-weight: 700; font-size: 0.95rem;">
+                        {info['icon']} {info['label_tr']} <code style="color:#94a3b8;">({cls_name})</code>
+                    </div>
+                    <div style="color: #94a3b8; font-size: 0.85rem; margin-top: 0.2rem;">
+                        {info['desc']}
+                    </div>
+                </div>
+                """, unsafe_allow_html=True)
+
+        st.markdown('<div class="gradient-divider"></div>', unsafe_allow_html=True)
+
+        st.markdown("### 🩸 Diğer Modeller (Kan Tahlili)")
+        col_o1, col_o2 = st.columns(2)
+        with col_o1:
+            st.markdown("""
+            <div class="result-card">
+                <div style="color: #e2e8f0; font-weight: 700;">🩸 Anemi Tespiti</div>
+                <div style="color: #94a3b8; font-size: 0.85rem; margin-top: 0.3rem;">
+                    <strong>Model:</strong> Random Forest Classifier<br>
+                    <strong>Giriş:</strong> 5 özellik (Gender, Hemoglobin, MCH, MCHC, MCV)<br>
+                    <strong>Çıkış:</strong> 2 sınıf (Sağlıklı / Anemi Teşhisi)
+                </div>
+            </div>
+            """, unsafe_allow_html=True)
+        with col_o2:
+            st.markdown("""
+            <div class="result-card">
+                <div style="color: #e2e8f0; font-weight: 700;">🧬 Otoimmün Hastalık Tespiti</div>
+                <div style="color: #94a3b8; font-size: 0.85rem; margin-top: 0.3rem;">
+                    <strong>Model:</strong> LightGBM Classifier<br>
+                    <strong>Giriş:</strong> 19 özellik (Tam Kan Sayımı + CRP/ESR)<br>
+                    <strong>Çıkış:</strong> 6 sınıf (bkz. `docs/dataset.md`)
+                </div>
+            </div>
+            """, unsafe_allow_html=True)
+
+
+    # ─────────────────────────────────────────────────────────────
+    # Tab 6: Hakkında
+    # ─────────────────────────────────────────────────────────────
+    with tab_hakkinda:
+        col_i1, col_i2 = st.columns([1, 1], gap="large")
+
+        with col_i1:
+            st.markdown("### 📌 Proje Hakkında")
+            st.markdown("""
+            Bu uygulama, **Yapay Zeka ve Teknoloji Uygulamaları** dersi kapsamında
+            geliştirilen bir beyin tümörü tespit sisteminin Sprint 2 demo arayüzüdür.
+            MobileNetV2 tabanlı, iki fazlı fine-tuning ile eğitilmiş model, beyin MR
+            görüntülerini dört sınıftan birine ayırır: Glioma, Meningioma, Hipofiz
+            Tümörü veya Tümör Yok.
+
+            Arayüz; görüntü yükleme, model çıkarımı, güven skoru görselleştirmesi
+            ve `src/gradcam.py` modülüyle üretilen Grad-CAM tabanlı açıklanabilirlik
+            haritası gibi bileşenleri bir araya getirir.
+
+            Ayrıca, tam kan sayımı değerleri üzerinden çalışan iki ek tanı modülü
+            de bulunur: **Anemi Testi** (Random Forest) ve **Otoimmün Testi**
+            (LightGBM, 6 hastalık kategorisi).
+            """)
+
+            st.markdown("### 👥 Ekip")
+            st.markdown("""
+            - **Taha** — Demo / Arayüz Geliştirme
+            - Ekip Üyesi 2 — Model Eğitimi
+            - Ekip Üyesi 3 — Veri Toplama
+            - Ekip Üyesi 4 — Değerlendirme
+            """)
+
+        with col_i2:
+            st.markdown("### ⚠️ Medikal ve Etik Uyarı")
+            st.markdown("""
+            <div class="medical-warning" style="margin-top: 0;">
+                <p>
+                    Bu araç yalnızca <strong>akademik/araştırma</strong> amaçlıdır;
+                    tanı, tedavi veya klinik karar desteği için kullanılamaz.
+                    Sonuçlar bir yapay zeka modelinin çıktısıdır ve uzman bir
+                    radyolog/nörolog değerlendirmesinin yerini almaz. Model,
+                    sınırlı ve halka açık veri setleri üzerinde eğitilmiş olup
+                    gerçek klinik verilerdeki performansı doğrulanmamıştır.
                 </p>
             </div>
             """, unsafe_allow_html=True)
 
+            st.markdown("### 🗓️ Sürüm Bilgisi")
             st.markdown("""
-            <div style="color: #e2e8f0; font-weight: 600; margin: 0.4rem 0 0.6rem;">
-                📊 Tüm Sınıf Olasılıkları
-            </div>
-            """, unsafe_allow_html=True)
-            for cls_name, score in sorted(
-                zip(AUTOIMMUNE_CLASS_NAMES, auto_probs), key=lambda x: x[1], reverse=True
-            ):
-                is_primary = cls_name == auto_pred
-                weight = "700" if is_primary else "400"
-                opacity = "1" if is_primary else "0.65"
-                st.markdown(f"""
-                <div style="margin-bottom: 8px; opacity: {opacity};">
-                    <div style="display: flex; justify-content: space-between; align-items: center;">
-                        <span style="color: #cbd5e1; font-weight: {weight}; font-size: 0.88rem;">
-                            {AUTOIMMUNE_DISPLAY_NAMES[cls_name]}
-                        </span>
-                        <span style="color: #cbd5e1; font-weight: {weight}; font-size: 0.88rem;">
-                            %{score * 100:.1f}
-                        </span>
-                    </div>
-                    <div class="confidence-bar-container">
-                        <div class="confidence-bar" style="width: {score * 100:.1f}%; background: linear-gradient(90deg, #7c3aed, #a78bfa);"></div>
-                    </div>
-                </div>
-                """, unsafe_allow_html=True)
-
-            if auto_probs.max() < 0.5:
-                st.warning("⚠️ Model güveni düşük (%{:.0f}). Sonuç kesin bir tanı değildir.".format(auto_probs.max() * 100))
-
-            st.session_state.setdefault("assessments", {})["autoimmune"] = {
-                "code": auto_pred,
-                "confidence": float(auto_probs.max()),
-            }
-
-
-# ─────────────────────────────────────────────────────────────
-# Tab 5: Hasta Paneli — NLP, çeviri ve PDF
-# ─────────────────────────────────────────────────────────────
-with tab_hasta:
-    st.markdown("### 👤 Hasta Dostu Sonuç Paneli")
-    st.caption(
-        "Teknik model çıktıları anlaşılır dile çevrilir. Aynı metin PDF raporunda "
-        "da kullanılır; böylece ekrandaki ve indirilen açıklamalar tutarlıdır."
-    )
-
-    col_patient, col_language = st.columns([2, 1])
-    with col_patient:
-        patient_name = st.text_input("Hasta adı (isteğe bağlı)", key="patient_report_name")
-    with col_language:
-        language_label = st.selectbox(
-            "Rapor dili",
-            list(SUPPORTED_LANGUAGES.values()),
-            key="patient_report_language",
-        )
-    language = next(code for code, label in SUPPORTED_LANGUAGES.items() if label == language_label)
-    assessments = st.session_state.get("assessments", {})
-
-    if not assessments:
-        st.info(
-            "Hasta panelini oluşturmak için önce MR, anemi veya otoimmün "
-            "sekmesinden en az bir analiz tamamlayın."
-        )
-    else:
-        summaries = build_patient_summary(assessments, language)
-        for item in summaries:
-            confidence_text = (
-                f"%{item['confidence'] * 100:.1f}"
-                if item["confidence"] is not None
-                else ("Belirtilmedi" if language == "tr" else "Not available")
-            )
-            st.markdown(f"""
-            <div class="glass-card" style="border-left: 4px solid #60a5fa;">
-                <div class="prediction-label" style="color: #93c5fd;">{item['title']}</div>
-                <p style="color: #e2e8f0;">{item['summary']}</p>
-                <p style="color: #cbd5e1;"><strong>Model güveni:</strong> {confidence_text}</p>
-                <p style="color: #cbd5e1;"><strong>Sonraki adım:</strong> {item['next_step']}</p>
-            </div>
-            """, unsafe_allow_html=True)
-
-        st.warning(summaries[0]["disclaimer"])
-        report_text = report_generator.generate_patient_report(
-            assessments, patient_name=patient_name, language=language
-        )
-        pdf_bytes = report_generator.generate_pdf(
-            assessments, patient_name=patient_name, language=language
-        )
-        col_txt, col_pdf = st.columns(2)
-        with col_txt:
-            st.download_button(
-                "📝 Hasta Raporunu İndir (.txt)",
-                data=report_text,
-                file_name=f"hasta_raporu_{datetime.now():%Y%m%d_%H%M%S}.txt",
-                mime="text/plain",
-                use_container_width=True,
-            )
-        with col_pdf:
-            st.download_button(
-                "📄 Hasta Raporunu İndir (.pdf)",
-                data=pdf_bytes,
-                file_name=f"hasta_raporu_{datetime.now():%Y%m%d_%H%M%S}.pdf",
-                mime="application/pdf",
-                use_container_width=True,
-            )
-
-
-# ─────────────────────────────────────────────────────────────
-# Tab 6: TF-IDF Bilgilendirme Asistanı
-# ─────────────────────────────────────────────────────────────
-with tab_chatbot:
-    st.markdown("### 💬 NeuroScan Bilgilendirme Asistanı")
-    st.caption(
-        "Sorular TF-IDF ile sayısal matrise dönüştürülür ve bilgi tabanındaki "
-        "en yakın soruyla kosinüs benzerliği üzerinden eşleştirilir."
-    )
-    question = st.text_input(
-        "Sorunuz",
-        placeholder="Örnek: Güven skoru ne anlama geliyor?",
-        key="chatbot_question",
-    )
-    if st.button("Yanıtla", key="chatbot_submit", use_container_width=True):
-        response = chatbot.answer(question)
-        if response.is_fallback:
-            st.warning(response.answer)
-        else:
-            st.success(response.answer)
-            with st.expander("TF-IDF eşleşme ayrıntısı"):
-                st.write(f"En yakın soru: {response.matched_question}")
-                st.write(f"Kosinüs benzerliği: {response.score:.3f}")
-
-    st.markdown("##### Örnek sorular")
-    st.markdown(
-        "- Güven skoru ne demek?\n"
-        "- Grad-CAM ısı haritası neyi gösterir?\n"
-        "- Anemi sonucu kesin tanı mı?\n"
-        "- Hangi doktora gitmeliyim?"
-    )
-    st.info("Asistan kişisel tanı, tedavi veya ilaç önerisi vermez.")
-
-
-# ─────────────────────────────────────────────────────────────
-# Tab 7: Model Bilgisi
-# ─────────────────────────────────────────────────────────────
-with tab_model:
-    col_m1, col_m2 = st.columns([1, 1], gap="large")
-
-    with col_m1:
-        st.markdown("### 🏗️ Model Mimarisi")
-        st.markdown("""
-        ```
-        Input (224×224×3, ham piksel [0, 255])
-          ↓
-        Data Augmentation (yalnızca eğitimde aktif)
-          ↓
-        Normalizasyon: x / 127.5 − 1   (MobileNetV2 preprocess_input)
-          ↓
-        MobileNetV2 (Transfer Learning + 2 Fazlı Fine-tuning)
-          ↓
-        Global Average Pooling
-          ↓
-        Dropout
-          ↓
-        Dense(4, softmax)
-        ```
-        """)
-
-        st.markdown("### 📐 Giriş / Çıkış Özellikleri")
-        st.markdown(f"""
-        - **Giriş boyutu:** 224 × 224 × 3
-        - **Giriş aralığı:** `[0, 255]` — normalizasyon modelin içinde yapılır
-        - **Çıkış:** 4 sınıflı softmax olasılık dağılımı
-        - **Sınıf sırası:** `{', '.join(CLASS_NAMES)}`
-        """)
-
-    with col_m2:
-        st.markdown("### 🔢 Parametre İstatistikleri")
-        c1, c2 = st.columns(2)
-        with c1:
-            st.metric("Toplam Parametre", "2.26M")
-        with c2:
-            st.metric("Eğitilebilir Parametre", "1.69M")
-        st.caption(
-            "İki fazlı fine-tuning uygulanmıştır: Faz 1'de MobileNetV2 gövdesi "
-            "dondurulup yalnızca sınıflandırma başlığı eğitilmiş, Faz 2'de gövdenin "
-            "son katmanları açılarak düşük öğrenme oranıyla (1e-5) fine-tune edilmiştir. "
-            "Bu nedenle eğitilebilir parametre sayısı (≈1.69M) baseline modele göre "
-            "çok daha yüksektir (bkz. `src/train_finetune.py`)."
-        )
-
-        st.markdown('<div class="gradient-divider"></div>', unsafe_allow_html=True)
-
-        st.markdown("### 🏷️ Sınıflandırma Kategorileri")
-        for cls_name in CLASS_NAMES:
-            info = TUMOR_CLASSES[cls_name]
-            st.markdown(f"""
-            <div class="result-card" style="padding: 0.9rem 1.2rem; margin-bottom: 0.6rem;">
-                <div style="color: {info['color']}; font-weight: 700; font-size: 0.95rem;">
-                    {info['icon']} {info['label_tr']} <code style="color:#94a3b8;">({cls_name})</code>
-                </div>
-                <div style="color: #94a3b8; font-size: 0.85rem; margin-top: 0.2rem;">
-                    {info['desc']}
-                </div>
-            </div>
-            """, unsafe_allow_html=True)
-
-    st.markdown('<div class="gradient-divider"></div>', unsafe_allow_html=True)
-
-    st.markdown("### 🩸 Diğer Modeller (Kan Tahlili)")
-    col_o1, col_o2 = st.columns(2)
-    with col_o1:
-        st.markdown("""
-        <div class="result-card">
-            <div style="color: #e2e8f0; font-weight: 700;">🩸 Anemi Tespiti</div>
-            <div style="color: #94a3b8; font-size: 0.85rem; margin-top: 0.3rem;">
-                <strong>Model:</strong> Random Forest Classifier<br>
-                <strong>Giriş:</strong> 5 özellik (Gender, Hemoglobin, MCH, MCHC, MCV)<br>
-                <strong>Çıkış:</strong> 2 sınıf (Sağlıklı / Anemi Teşhisi)
-            </div>
-        </div>
-        """, unsafe_allow_html=True)
-    with col_o2:
-        st.markdown("""
-        <div class="result-card">
-            <div style="color: #e2e8f0; font-weight: 700;">🧬 Otoimmün Hastalık Tespiti</div>
-            <div style="color: #94a3b8; font-size: 0.85rem; margin-top: 0.3rem;">
-                <strong>Model:</strong> LightGBM Classifier<br>
-                <strong>Giriş:</strong> 19 özellik (Tam Kan Sayımı + CRP/ESR)<br>
-                <strong>Çıkış:</strong> 6 sınıf (bkz. `docs/dataset.md`)
-            </div>
-        </div>
-        """, unsafe_allow_html=True)
-
-
-# ─────────────────────────────────────────────────────────────
-# Tab 6: Hakkında
-# ─────────────────────────────────────────────────────────────
-with tab_hakkinda:
-    col_i1, col_i2 = st.columns([1, 1], gap="large")
-
-    with col_i1:
-        st.markdown("### 📌 Proje Hakkında")
-        st.markdown("""
-        Bu uygulama, **Yapay Zeka ve Teknoloji Uygulamaları** dersi kapsamında
-        geliştirilen bir beyin tümörü tespit sisteminin Sprint 2 demo arayüzüdür.
-        MobileNetV2 tabanlı, iki fazlı fine-tuning ile eğitilmiş model, beyin MR
-        görüntülerini dört sınıftan birine ayırır: Glioma, Meningioma, Hipofiz
-        Tümörü veya Tümör Yok.
-
-        Arayüz; görüntü yükleme, model çıkarımı, güven skoru görselleştirmesi
-        ve `src/gradcam.py` modülüyle üretilen Grad-CAM tabanlı açıklanabilirlik
-        haritası gibi bileşenleri bir araya getirir.
-
-        Ayrıca, tam kan sayımı değerleri üzerinden çalışan iki ek tanı modülü
-        de bulunur: **Anemi Testi** (Random Forest) ve **Otoimmün Testi**
-        (LightGBM, 6 hastalık kategorisi).
-        """)
-
-        st.markdown("### 👥 Ekip")
-        st.markdown("""
-        - **Taha** — Demo / Arayüz Geliştirme
-        - Ekip Üyesi 2 — Model Eğitimi
-        - Ekip Üyesi 3 — Veri Toplama
-        - Ekip Üyesi 4 — Değerlendirme
-        """)
-
-    with col_i2:
-        st.markdown("### ⚠️ Medikal ve Etik Uyarı")
-        st.markdown("""
-        <div class="medical-warning" style="margin-top: 0;">
-            <p>
-                Bu araç yalnızca <strong>akademik/araştırma</strong> amaçlıdır;
-                tanı, tedavi veya klinik karar desteği için kullanılamaz.
-                Sonuçlar bir yapay zeka modelinin çıktısıdır ve uzman bir
-                radyolog/nörolog değerlendirmesinin yerini almaz. Model,
-                sınırlı ve halka açık veri setleri üzerinde eğitilmiş olup
-                gerçek klinik verilerdeki performansı doğrulanmamıştır.
-            </p>
-        </div>
-        """, unsafe_allow_html=True)
-
-        st.markdown("### 🗓️ Sürüm Bilgisi")
-        st.markdown("""
-        - **Sürüm:** v1.2.0
-        - **Aşama:** Sprint 2
-        - **Tarih:** Temmuz 2026
-        """)
+            - **Sürüm:** v1.2.0
+            - **Aşama:** Sprint 2
+            - **Tarih:** Temmuz 2026
+            """)
 
 
 # ─────────────────────────────────────────────────────────────
