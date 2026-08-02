@@ -131,3 +131,49 @@ Bu uygulama klinik tanı koymak amacıyla geliştirilmemiştir. Eğitim, araşt�
   - Sprint 3'te kullanıcı arayüzü entegrasyonunun tamamlanması, uçtan uca sistem testlerinin gerçekleştirilmesi, yeni model eğitimlerinin tamamlanması ve model optimizasyonlarının bitirilmesi hedeflenmiştir.
 
 ---
+
+# Sprint 3
+
+- **Backlog Düzeni ve Story Seçimleri:** Sprint 3’te model, NLP, chatbot, PDF raporlama ve Streamlit arayüzü arasındaki entegrasyonun tamamlanması hedeflenmiştir. Doktor ve Hasta panelleri için farklı raporların hazırlanması, TF-IDF ve kosinüs benzerliği tabanlı chatbot sisteminin geliştirilmesi, son model ağırlıklarının teslim edilmesi ve proje kapanış dokümantasyonunun hazırlanması görevleri ekip üyeleri arasında paylaştırılmıştır.
+
+- **Daily Scrum:** Daily Scrum toplantıları WhatsApp üzerinden yazılı olarak gerçekleştirilmiş; tamamlanan çalışmalar, entegrasyon durumu ve karşılaşılan teknik sorunlar düzenli olarak paylaşılmıştır. Sprint 3’e ait günlük Scrum kayıtları **[Sprint 3 Documents](ProjectManagement/Sprint3Documents/daily_scrum.md)** dosyasında yer almaktadır.
+
+- **Sprint board update:** Sprint board ekran görüntüleri:
+
+  ![](ProjectManagement/Sprint3Documents/sprint_board1.png)
+
+  ![](ProjectManagement/Sprint3Documents/sprint_board2.png)
+
+  ![](ProjectManagement/Sprint3Documents/sprint_board3.png)
+
+  ![](ProjectManagement/Sprint3Documents/sprint_board4.png)
+
+- **Ürün Durumu:** Ekran görüntüleri:
+
+  ![](ProjectManagement/Sprint3Documents/Product_3-1.jpeg)
+
+  ![](ProjectManagement/Sprint3Documents/Product_3-2.jpeg)
+
+  ![](ProjectManagement/Sprint3Documents/Product_3-3.jpeg)
+
+  ![](ProjectManagement/Sprint3Documents/Product_3-4.jpeg)
+
+- **Sprint Review:** Sprint 3 hedefleri başarıyla tamamlanmıştır. Son beyin MR model ağırlıkları uygulamaya aktarılmış, model performans metrikleri ve Confusion Matrix çıktıları dokümantasyona eklenmiştir. NLP motoru, TF-IDF vektörizasyonu, kosinüs benzerliği tabanlı chatbot ve PDF raporlama modülleri Streamlit arayüzüne entegre edilmiştir.
+
+  Doktor Paneli için teknik Klinik Rapor, Hasta Paneli için ise sadeleştirilmiş Sağlık Özet Raporu hazırlanmıştır. Türkçe karakter desteği ve medikal uyarılar sisteme eklenmiş, iki dilli arayüz ve PDF indirme özellikleri tamamlanmıştır. Proje uçtan uca test edilerek jüri sunumu ve canlı demo için hazır hâle getirilmiştir.
+
+  **Sprint Review Katılımcıları:**
+
+  - Barışcan Saral
+  - Çilem Çağla Çakırer
+  - Pelşin Gündüz
+  - Taha Öztürk
+
+- **Sprint Retrospective:**
+
+  - Model, NLP, chatbot, raporlama ve arayüz modülleri başarıyla birleştirilmiştir.
+  - Doktor ve Hasta panelleri için farklı içerik seviyelerine sahip raporlar hazırlanmıştır.
+  - PDF raporlarındaki Türkçe karakter problemi Unicode destekli font kullanılarak çözülmüştür.
+  - Entegrasyon çalışmalarının Sprint’in son günlerinde yoğunlaşması zaman baskısına neden olduğundan, gelecek projelerde entegrasyonun daha erken başlatılmasına karar verilmiştir.
+  - Dokümantasyonun kod geliştirme süreciyle eş zamanlı yürütülmesinin iş yükünü azalttığı görülmüştür.
+  - Sprint 3 sonunda NeuroScan AI jüri sunumu, eğitim kullanımı ve canlı demo için hazır hâle getirilmiştir.
