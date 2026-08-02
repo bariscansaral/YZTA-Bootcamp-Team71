@@ -1,6 +1,6 @@
 """
 🧠 Derin Öğrenme ile MR Görüntülerinden Beyin Tümörü Tespiti
-Sprint 2 - Demo Arayüzü (Fine-tuned Model + Grad-CAM Modülü Entegreli)
+Sprint 3 - Demo Arayüzü (Fine-tuned Model + Grad-CAM Modülü Entegreli)
 Geliştirici: Taha
 Model: MobileNetV2 fine-tuned (models/neuroscan_mobilenetv2_v3_focal.keras)
 """
@@ -664,7 +664,7 @@ with st.sidebar:
 
     st.markdown(
         '<p style="color:#475569; font-size:0.75rem; margin-top:1.5rem; text-align:center;">'
-        "Sprint 2 · v1.2.0 · Temmuz 2026</p>",
+        "Sprint 3 · v1.2.0 · Temmuz 2026</p>",
         unsafe_allow_html=True,
     )
 
@@ -1441,7 +1441,7 @@ if user_role == '👨‍⚕️ Doktor Portalı':
             st.markdown("### 📌 Proje Hakkında")
             st.markdown("""
             Bu uygulama, **Yapay Zeka ve Teknoloji Uygulamaları** dersi kapsamında
-            geliştirilen bir beyin tümörü tespit sisteminin Sprint 2 demo arayüzüdür.
+            geliştirilen bir beyin tümörü tespit sisteminin Sprint 3 demo arayüzüdür.
             MobileNetV2 tabanlı, iki fazlı fine-tuning ile eğitilmiş model, beyin MR
             görüntülerini dört sınıftan birine ayırır: Glioma, Meningioma, Hipofiz
             Tümörü veya Tümör Yok.
@@ -1458,9 +1458,9 @@ if user_role == '👨‍⚕️ Doktor Portalı':
             st.markdown("### 👥 Ekip")
             st.markdown("""
             - **Taha** — Demo / Arayüz Geliştirme
-            - Ekip Üyesi 2 — Model Eğitimi
-            - Ekip Üyesi 3 — Veri Toplama
-            - Ekip Üyesi 4 — Değerlendirme
+            - **Pelşin** — Model Eğitimi
+            - **Çilem** — Veri Toplama ve Chatbot
+            - **Barışcan** — Değerlendirme
             """)
 
         with col_i2:
@@ -1481,7 +1481,7 @@ if user_role == '👨‍⚕️ Doktor Portalı':
             st.markdown("### 🗓️ Sürüm Bilgisi")
             st.markdown("""
             - **Sürüm:** v1.2.0
-            - **Aşama:** Sprint 2
+            - **Aşama:** Sprint 3
             - **Tarih:** Temmuz 2026
             """)
 
