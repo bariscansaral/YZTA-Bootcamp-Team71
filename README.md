@@ -131,5 +131,3 @@ Bu uygulama klinik tanı koymak amacıyla geliştirilmemiştir. Eğitim, araşt�
   - Sprint 3'te kullanıcı arayüzü entegrasyonunun tamamlanması, uçtan uca sistem testlerinin gerçekleştirilmesi, yeni model eğitimlerinin tamamlanması ve model optimizasyonlarının bitirilmesi hedeflenmiştir.
 
 ---
-
-# Sprint 3
